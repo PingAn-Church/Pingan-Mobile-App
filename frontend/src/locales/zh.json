@@ -919,5 +919,10 @@
   "applicationReplyPlaceholder": "给申请人的回复（选填，对方可见）",
   "applicationUpdateFailed": "更新失败，请重试。",
   "verseOfTheDay": "今日经文",
-  "continueLearning": "继续学习"
+  "continueLearning": "继续学习",
+  "servingSignup": "服侍报名",
+  "giftServeCta": "我想参与服侍",
+  "giftServeRemarks": "我的属灵恩赐自测结果：%{gifts}。想了解可以参与哪些服侍。",
+  "giftRecommendedCourses": "与你的恩赐相关的课程",
+  "tagsGiftHint": "填上恩赐名称（如“怜悯”“教导”），这门课就会出现在恩赐自测结果的推荐里。"
 }

@@ -82,6 +82,8 @@ class GuestCatalogSecurityTest {
     void anonymousUserCanReadOnlyPublicCatalogEndpoints() throws Exception {
         mockMvc.perform(get("/api/fn/getAllPublishedCourse"))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/api/fn/getCoursesByTags").param("tags", "mercy,怜悯"))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/fn/categoryHandler"))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/fn/getModuleDetail/1"))

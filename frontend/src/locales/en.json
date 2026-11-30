@@ -919,5 +919,10 @@
   "applicationReplyPlaceholder": "Reply to the applicant (optional, they will see it)",
   "applicationUpdateFailed": "The update failed. Please try again.",
   "verseOfTheDay": "Verse of the Day",
-  "continueLearning": "Continue learning"
+  "continueLearning": "Continue learning",
+  "servingSignup": "Ministry Serving",
+  "giftServeCta": "I'd like to serve",
+  "giftServeRemarks": "My spiritual gifts assessment result: %{gifts}. I would like to find out where I could serve.",
+  "giftRecommendedCourses": "Courses related to your gifts",
+  "tagsGiftHint": "Add a gift's name (for example \"Mercy\" or \"Teaching\") and this course is suggested on the spiritual gifts results screen."
 }

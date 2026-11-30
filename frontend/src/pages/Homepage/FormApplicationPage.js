@@ -15,7 +15,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import { createApplication } from "../../service/ApplicationService";
 import i18n from "../../../i18n";
 import { LanguageContext } from "../../context/LanguageContext";
@@ -28,8 +28,17 @@ export default function FormApplicationPage() {
   const [contact, setContact] = useState("");
   // The type's server name, not its label: the label changes with the language,
   // and the old "Venue Use" default matched no picker item at all in Chinese.
-  const [applicationType, setApplicationType] = useState(APPLICATION_TYPES[0].value);
-  const [remarks, setRemarks] = useState("");
+  // A screen that sends someone here for a particular purpose (the gift results
+  // offering a serving sign-up) may pre-select the type and draft the remarks;
+  // both stay editable. An unknown type falls back to the first option.
+  const route = useRoute();
+  const presetType = APPLICATION_TYPES.some((type) => type.value === route.params?.applicationType)
+    ? route.params.applicationType
+    : APPLICATION_TYPES[0].value;
+  const [applicationType, setApplicationType] = useState(presetType);
+  const [remarks, setRemarks] = useState(
+    typeof route.params?.remarks === "string" ? route.params.remarks.slice(0, 255) : ""
+  );
   const [submitting, setSubmitting] = useState(false);
   const { language } = useContext(LanguageContext);
 

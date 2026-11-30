@@ -66,6 +66,8 @@ class FormApplicationServiceTest {
                 service.create(1L, new FormApplicationRequest("81234567", "场地使用申请", "x")).applicationType());
         assertEquals("FUNERAL",
                 service.create(1L, new FormApplicationRequest("81234567", "丧葬申请", "x")).applicationType());
+        assertEquals("SERVING",
+                service.create(1L, new FormApplicationRequest("81234567", "serving", "x")).applicationType());
     }
 
     @Test

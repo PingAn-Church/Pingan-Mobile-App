@@ -41,6 +41,7 @@ public class SpringSecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/fn/getAllPublishedCourse",
+                                "/api/fn/getCoursesByTags",
                                 "/api/fn/categoryHandler",
                                 "/api/fn/getModuleDetail/**",
                                 "/api/fn/getCourseReviews/**")

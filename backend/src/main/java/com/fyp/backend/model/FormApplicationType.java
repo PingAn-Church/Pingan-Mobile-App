@@ -22,7 +22,9 @@ public enum FormApplicationType {
     PRE_MARRIAGE_APPLICATION("Pre-Marriage Application", "婚前申请"),
     COUNSELLING_APPOINTMENT("Counselling Appointment", "辅导预约"),
     FUNERAL("Funeral Application", "丧葬申请"),
-    GENERAL_ENQUIRY("General Enquiry", "一般咨询");
+    GENERAL_ENQUIRY("General Enquiry", "一般咨询"),
+    /** Offering to serve; reachable from the spiritual gifts results screen. */
+    SERVING("Ministry Serving", "服侍报名");
 
     private static final Map<String, FormApplicationType> LOOKUP = new HashMap<>();
 

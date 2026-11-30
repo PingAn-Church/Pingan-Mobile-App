@@ -4,6 +4,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -19,6 +20,10 @@ import i18n from "../../../i18n";
 import { LanguageContext } from "../../context/LanguageContext";
 import { UserContext } from "../../context/UserContext";
 import { showAlert } from "../../utils/showAlert";
+import { showLoginRequiredAlert } from "../../utils/authGate";
+import CourseCoverImage from "../../learning/components/CourseCoverImage";
+import { getCoursesByTags } from "../../learning/services/courseService";
+import type { LearningCourse } from "../../learning/types";
 import GiftExplanationModal from "./GiftExplanationModal";
 import {
   isValidResult,
@@ -55,6 +60,7 @@ export default function GiftResultsScreen() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [selectedGift, setSelectedGift] = useState<SpiritualGiftDefinition | null>(null);
   const [showTies, setShowTies] = useState(false);
+  const [suggestedCourses, setSuggestedCourses] = useState<LearningCourse[]>([]);
 
   useEffect(() => {
     navigation.setOptions({ title: i18n.t("giftResults") });
@@ -111,6 +117,51 @@ export default function GiftResultsScreen() {
     (item): item is RankedGift => Boolean(item)
   );
   const contentWidth = Math.min(width - 28, 760);
+
+  // A course is tied to a gift by a tag an instructor typed: the gift's Chinese
+  // name, its English name, or its id. All three are accepted, in any case.
+  const giftTags = (gift: SpiritualGiftDefinition) =>
+    [gift.id, gift.name.zh, gift.name.en].map((tag) => tag.toLowerCase());
+
+  const giftsMatching = (courseTags: string[]) => {
+    const tags = courseTags.map((tag) => tag.trim().toLowerCase());
+    return visibleTop
+      .filter((item) => giftTags(item.gift).some((tag) => tags.includes(tag)))
+      .map((item) => item.gift.name[locale]);
+  };
+
+  // Keyed on the gift ids, not on `visibleTop`: that array is rebuilt on every
+  // render and would refetch each time.
+  const topGiftIds = visibleTop.map((item) => item.gift.id).join(",");
+  useEffect(() => {
+    if (!topGiftIds) return;
+    let cancelled = false;
+    getCoursesByTags(visibleTop.flatMap((item) => giftTags(item.gift)), 6)
+      .then((courses) => {
+        if (!cancelled) setSuggestedCourses(courses);
+      })
+      // Suggestions are an extra; a failure just leaves the section out.
+      .catch(() => {
+        if (!cancelled) setSuggestedCourses([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topGiftIds]);
+
+  const startServingSignup = () => {
+    // The application form is for signed-in members; a guest is asked to log in.
+    if (!user) {
+      showLoginRequiredAlert(navigation);
+      return;
+    }
+    const gifts = allTop.map((item) => item.gift.name[locale]).join(locale === "en" ? ", " : "、");
+    navigation.navigate("FormApplication", {
+      applicationType: "SERVING",
+      remarks: i18n.t("giftServeRemarks", { gifts }),
+    });
+  };
 
   const copyResult = async () => {
     if (!result) return;
@@ -236,6 +287,44 @@ export default function GiftResultsScreen() {
           <Text style={styles.noteText}>{i18n.t("giftResultsNote")}</Text>
         </View>
 
+        {/* The next step: offer to serve. Opens the application form with the
+            type chosen and the leading gifts already written into the remarks. */}
+        <TouchableOpacity style={styles.serveButton} onPress={startServingSignup}>
+          <Ionicons name="hand-left-outline" size={18} color="#176B55" />
+          <Text style={styles.serveButtonText}>{i18n.t("giftServeCta")}</Text>
+        </TouchableOpacity>
+
+        {/* Shown only when some published course is tagged with one of these
+            gifts; with nothing tagged yet there is no empty section. */}
+        {suggestedCourses.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>{i18n.t("giftRecommendedCourses")}</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.courseRow}
+            >
+              {suggestedCourses.map((course) => (
+                <TouchableOpacity
+                  key={course.id}
+                  style={styles.courseCard}
+                  onPress={() => navigation.navigate("LearningCourseDetail", { courseId: course.id })}
+                >
+                  <CourseCoverImage
+                    uri={course.thumbnailUrl}
+                    fallback="https://picsum.photos/seed/course/400/250"
+                    style={styles.courseImage}
+                  />
+                  <Text style={styles.courseTitle} numberOfLines={2}>{course.title}</Text>
+                  <Text style={styles.courseGifts} numberOfLines={1}>
+                    {giftsMatching(course.tags).join(locale === "en" ? ", " : "、")}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        )}
+
         <Text style={styles.sectionTitle}>{i18n.t("allGiftScores")}</Text>
         <Text style={styles.sectionHint}>{i18n.t("giftTapForInsight")}</Text>
     </View>
@@ -354,6 +443,13 @@ const styles = StyleSheet.create({
   definitionLinkText: { color: "#176B55", fontSize: 13, fontWeight: "700" },
   note: { flexDirection: "row", gap: 8, backgroundColor: "#EEF2F0", borderRadius: 8, padding: 12, marginTop: 2 },
   noteText: { flex: 1, color: "#475467", fontSize: 13, lineHeight: 20 },
+  serveButton: { minHeight: 46, flexDirection: "row", gap: 7, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#176B55", marginTop: 10 },
+  serveButtonText: { color: "#176B55", fontSize: 15, fontWeight: "800" },
+  courseRow: { gap: 10, paddingRight: 4 },
+  courseCard: { width: 190, backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#E4E7EC", overflow: "hidden" },
+  courseImage: { width: "100%", height: 100, backgroundColor: "#E4E7EC" },
+  courseTitle: { color: "#17212B", fontSize: 14, fontWeight: "700", paddingHorizontal: 10, paddingTop: 8 },
+  courseGifts: { color: "#176B55", fontSize: 12, fontWeight: "700", paddingHorizontal: 10, paddingTop: 3, paddingBottom: 10 },
   heading: { color: "#17212B", fontSize: 20, fontWeight: "800", textAlign: "center", marginBottom: 10 },
   topRow: { minHeight: 136, flexDirection: "row", alignItems: "flex-end", gap: 8 },
   topCard: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#D9E5DF", alignItems: "center", justifyContent: "center", padding: 8 },

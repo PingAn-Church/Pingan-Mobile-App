@@ -14,6 +14,7 @@ export const APPLICATION_TYPES = [
   { value: "COUNSELLING_APPOINTMENT", labelKey: "counsellingAppt" },
   { value: "FUNERAL", labelKey: "funeralApplication" },
   { value: "GENERAL_ENQUIRY", labelKey: "generalEnquiry" },
+  { value: "SERVING", labelKey: "servingSignup" },
 ];
 
 /**

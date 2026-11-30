@@ -53,11 +53,22 @@ not yet been reviewed by church staff. Points a reviewer should check:
   Prophecy, Miracles, Healing, Tongues, Interpretation and Exorcism.
 - Whether the suggested ministries exist here under those names. They are
   generic (prayer meeting, welcome team, care visits), not this church's actual
-  team list, and nothing links to a team or sign-up yet.
+  team list, and none of them links to a particular team.
 - The note under the results, which asks the reader to talk the result over
   with a pastor or small group leader.
 
 The formal definitions, the questions and the scoring are unchanged.
+
+## Next steps offered on the results screen
+
+- **Serving sign-up.** "I'd like to serve" opens the application form with the
+  type set to Ministry Serving (`SERVING`) and the leading gifts written into
+  the remarks. It is an ordinary form application from there on: it reaches the
+  admins' applications inbox and the member can follow its status.
+- **Related courses.** A published course is suggested when one of its tags is
+  a leading gift's Chinese name, English name or id (`怜悯`, `Mercy`, `mercy`),
+  matched as a whole tag in any letter case. Instructors add the tag in the
+  course editor. Until some course carries such a tag the section is absent.
 
 ## Persistence contract
 
