@@ -917,5 +917,7 @@
   "applicationReply": "教会回复",
   "updateApplicationStatus": "更新申请状态",
   "applicationReplyPlaceholder": "给申请人的回复（选填，对方可见）",
-  "applicationUpdateFailed": "更新失败，请重试。"
+  "applicationUpdateFailed": "更新失败，请重试。",
+  "verseOfTheDay": "今日经文",
+  "continueLearning": "继续学习"
 }

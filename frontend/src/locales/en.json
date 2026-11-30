@@ -917,5 +917,7 @@
   "applicationReply": "Reply from the church",
   "updateApplicationStatus": "Update application status",
   "applicationReplyPlaceholder": "Reply to the applicant (optional, they will see it)",
-  "applicationUpdateFailed": "The update failed. Please try again."
+  "applicationUpdateFailed": "The update failed. Please try again.",
+  "verseOfTheDay": "Verse of the Day",
+  "continueLearning": "Continue learning"
 }
