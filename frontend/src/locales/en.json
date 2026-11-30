@@ -904,5 +904,18 @@
   "giftDefinitionTitle": "Definition and Scripture",
   "giftViewDefinition": "See definition and Scripture",
   "giftResultsNote": "This assessment reflects your experience and leanings so far; it is not a final verdict. Talk the result over with a pastor or your small group leader, and let it be confirmed over time as you serve.",
-  "giftTapForInsight": "Tap any gift to read what it means"
+  "giftTapForInsight": "Tap any gift to read what it means",
+  "myApplications": "My Applications",
+  "noMyApplications": "You have not submitted any applications yet.",
+  "applicationsLoadFailed": "Your applications could not be loaded. Please try again.",
+  "applicationStatusPending": "Pending",
+  "applicationStatusInProgress": "In progress",
+  "applicationStatusCompleted": "Completed",
+  "applicationStatusDeclined": "Not approved",
+  "applicationSubmittedOn": "Submitted %{date}",
+  "applicationUpdatedOn": "Updated %{date}",
+  "applicationReply": "Reply from the church",
+  "updateApplicationStatus": "Update application status",
+  "applicationReplyPlaceholder": "Reply to the applicant (optional, they will see it)",
+  "applicationUpdateFailed": "The update failed. Please try again."
 }

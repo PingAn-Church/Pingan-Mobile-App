@@ -3,6 +3,7 @@ package com.fyp.backend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fyp.backend.model.FormApplicationStatus;
 import com.fyp.backend.model.PushToken;
 import com.fyp.backend.model.User;
 import com.fyp.backend.repository.ConversationMuteRepository;
@@ -67,6 +68,7 @@ public class PushNotificationService {
      * route any conversationId into a chat, so without one they just open the app.
      */
     public static final String EVENT_REMINDER_TYPE = "event-reminder";
+    public static final String APPLICATION_UPDATE_TYPE = "application-update";
 
     private final String EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
@@ -168,6 +170,24 @@ public class PushNotificationService {
                     null, "learning");
         } catch (Exception ignored) {
             // best-effort notification; never disrupt the originating action
+        }
+    }
+
+    /**
+     * Tells an applicant that an admin moved or answered their form application.
+     * The type lands them on their own applications list; a build that predates
+     * it just opens the app. Applications from before ownership was recorded
+     * have no user, and there is nobody to tell. Best-effort, like the rest.
+     */
+    public void notifyApplicationStatus(Long userId, FormApplicationStatus status) {
+        if (userId == null || status == null) return;
+        try {
+            sendPushNotification(List.of(userId),
+                    pushMessages.text("push.application.status." + status.name()),
+                    pushMessages.text("push.application.title"),
+                    null, APPLICATION_UPDATE_TYPE);
+        } catch (Exception ignored) {
+            // best-effort notification; never disrupt the admin's update
         }
     }
 

@@ -20,12 +20,15 @@ import { createApplication } from "../../service/ApplicationService";
 import i18n from "../../../i18n";
 import { LanguageContext } from "../../context/LanguageContext";
 import { showAlert } from "../../utils/showAlert";
+import { APPLICATION_TYPES } from "../../utils/applications";
 
 export default function FormApplicationPage() {
   const navigation = useNavigation();
 
   const [contact, setContact] = useState("");
-  const [applicationType, setApplicationType] = useState("Venue Use");
+  // The type's server name, not its label: the label changes with the language,
+  // and the old "Venue Use" default matched no picker item at all in Chinese.
+  const [applicationType, setApplicationType] = useState(APPLICATION_TYPES[0].value);
   const [remarks, setRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const { language } = useContext(LanguageContext);
@@ -76,7 +79,9 @@ export default function FormApplicationPage() {
         showAlert(i18n.t("success"), i18n.t("applicationSuccess"), [
           { text: i18n.t("ok") },
         ]);
-        navigation.goBack();
+        // Land on the list, where the new application shows as pending, instead
+        // of back on the home page with nothing to confirm it was received.
+        navigation.replace("MyApplications");
       } else {
         showAlert(i18n.t("error"), i18n.t("applicationFailed"), [
           { text: i18n.t("ok") },
@@ -97,7 +102,15 @@ export default function FormApplicationPage() {
       style={styles.container}
     >
         <ScrollView contentContainerStyle={styles.scrollContainer}>
-          <Text style={styles.header}>{i18n.t("formApplication")}</Text>
+          <View style={styles.headerRow}>
+            <Text style={styles.header}>{i18n.t("formApplication")}</Text>
+            <TouchableOpacity
+              style={styles.historyLink}
+              onPress={() => navigation.navigate("MyApplications")}
+            >
+              <Text style={styles.historyLinkText}>{`${i18n.t("myApplications")} →`}</Text>
+            </TouchableOpacity>
+          </View>
 
           <Text style={styles.label}>{i18n.t("contact")}</Text>
           <TextInput
@@ -116,38 +129,9 @@ export default function FormApplicationPage() {
               style={styles.picker}
               mode="dropdown"
             >
-              <Picker.Item
-                label={i18n.t("venueUse")}
-                value={i18n.t("venueUse")}
-              />
-              <Picker.Item
-                label={i18n.t("membership")}
-                value={i18n.t("membership")}
-              />
-              <Picker.Item
-                label={i18n.t("cooperationNego")}
-                value={i18n.t("cooperationNego")}
-              />
-              <Picker.Item
-                label={i18n.t("preMarriageCounselling")}
-                value={i18n.t("preMarriageCounselling")}
-              />
-              <Picker.Item
-                label={i18n.t("preMarriageApplication")}
-                value={i18n.t("preMarriageApplication")}
-              />
-              <Picker.Item
-                label={i18n.t("counsellingAppt")}
-                value={i18n.t("counsellingAppt")}
-              />
-              <Picker.Item
-                label={i18n.t("funeralApplication")}
-                value={i18n.t("funeralApplication")}
-              />
-              <Picker.Item
-                label={i18n.t("generalEnquiry")}
-                value={i18n.t("generalEnquiry")}
-              />
+              {APPLICATION_TYPES.map((type) => (
+                <Picker.Item key={type.value} label={i18n.t(type.labelKey)} value={type.value} />
+              ))}
             </Picker>
           </View>
 
@@ -188,10 +172,25 @@ const styles = StyleSheet.create({
   scrollContainer: {
     padding: 20,
   },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 20,
+  },
   header: {
     fontSize: 22,
     fontWeight: "bold",
-    marginBottom: 20,
+  },
+  // Padded so the tap target is finger-sized without pushing the heading around.
+  historyLink: {
+    paddingVertical: 8,
+    paddingLeft: 12,
+  },
+  historyLinkText: {
+    color: "#007bff",
+    fontSize: 15,
+    fontWeight: "600",
   },
   label: {
     fontSize: 16,

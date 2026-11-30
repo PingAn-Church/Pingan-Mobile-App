@@ -233,6 +233,9 @@ public class UserAccountDeletionService {
         redisService.clearUserOnlineStatus(email);
         userBlockRepository.deleteByBlockerIdOrBlockedId(userId, userId);
         formApplicationRepository.deleteByContactIgnoreCase(email);
+        // Applications now record their owner, and the contact on one may be a
+        // phone number or a different address, which the line above misses.
+        formApplicationRepository.deleteByUserId(userId);
         scrubEventCheckins(userId);
         eventRegistrationRepository.deleteByUserId(userId);
         anonymizeReports(userId);

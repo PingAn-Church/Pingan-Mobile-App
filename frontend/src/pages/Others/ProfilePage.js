@@ -17,6 +17,8 @@ import {
   ScrollView,
   ActivityIndicator,
   Platform,
+  Modal,
+  KeyboardAvoidingView,
   useWindowDimensions
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -26,7 +28,9 @@ import { UserContext } from "../../context/UserContext";
 import { useNotification } from "../../context/NotificationContext";
 import { useAdminAlerts } from "../../context/AdminAlertContext";
 import { deleteOwnAccount, getUserById } from "../../service/UserService";
-import { getAllApplications } from "../../service/ApplicationService";
+import { getAllApplications, updateApplicationStatus } from "../../service/ApplicationService";
+import ApplicationStatusBadge from "../../components/ApplicationStatusBadge";
+import { APPLICATION_STATUSES, applicationTypeLabel } from "../../utils/applications";
 import { useNavigation } from "@react-navigation/native";
 import { logoutUser } from "../../service/AuthService";
 import { clearAll as clearMediaCache } from "../../service/MediaCacheService";
@@ -635,6 +639,37 @@ export function ManageApplicationsPage({ navigation }) {
     fetchApplications();
   }, []);
 
+  // Status editor: the application being edited, and the unsaved choice for it.
+  const [editing, setEditing] = useState(null);
+  const [draftStatus, setDraftStatus] = useState("PENDING");
+  const [draftNote, setDraftNote] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const openEditor = (application) => {
+    setDraftStatus(application.status || "PENDING");
+    setDraftNote(application.adminNote || "");
+    setEditing(application);
+  };
+
+  const closeEditor = () => {
+    if (!saving) setEditing(null);
+  };
+
+  const saveEditor = async () => {
+    if (!editing || saving) return;
+    setSaving(true);
+    try {
+      const updated = await updateApplicationStatus(editing.id, draftStatus, draftNote);
+      setApplications((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setEditing(null);
+    } catch (error) {
+      console.error("Error updating application:", error);
+      showAlert(i18n.t("error"), i18n.t("applicationUpdateFailed"), [{ text: i18n.t("ok") }]);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const loadMore = async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
@@ -665,14 +700,18 @@ export function ManageApplicationsPage({ navigation }) {
             ) : null
           }
           renderItem={({ item }) => (
-            <View style={styles.appCard}>
+            <TouchableOpacity style={styles.appCard} onPress={() => openEditor(item)}>
+              <View style={styles.appCardHeader}>
+                <ApplicationStatusBadge status={item.status} />
+                <Text style={styles.appCardAction}>{i18n.t("updateApplicationStatus")}</Text>
+              </View>
               <Text style={styles.detail}>
                 {i18n.t("applicant")}
                 {item.contact}
               </Text>
               <Text style={styles.detail}>
                 {i18n.t("type")}
-                {item.applicationType}
+                {applicationTypeLabel(item.applicationType)}
               </Text>
               <Text style={styles.detail}>
                 {i18n.t("date")}
@@ -681,12 +720,89 @@ export function ManageApplicationsPage({ navigation }) {
               <Text style={styles.detail}>
                 {i18n.t("remarks")} {item.remarks}
               </Text>
-            </View>
+              {!!item.adminNote && (
+                <Text style={styles.detail}>
+                  {i18n.t("applicationReply")}: {item.adminNote}
+                </Text>
+              )}
+            </TouchableOpacity>
           )}
         />
       ) : (
         <Text style={styles.noData}>{i18n.t("noApplications")}</Text>
       )}
+
+      <Modal
+        visible={!!editing}
+        transparent
+        animationType="fade"
+        onRequestClose={closeEditor}
+      >
+        <KeyboardAvoidingView
+          style={styles.appModalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={styles.appModalDialog}>
+            <Text style={styles.appModalTitle}>{i18n.t("updateApplicationStatus")}</Text>
+            <Text style={styles.appModalSubtitle} numberOfLines={2}>
+              {applicationTypeLabel(editing?.applicationType)} · {editing?.contact}
+            </Text>
+            <View style={styles.appStatusOptions}>
+              {APPLICATION_STATUSES.map((option) => {
+                const selected = option.value === draftStatus;
+                return (
+                  <TouchableOpacity
+                    key={option.value}
+                    style={[
+                      styles.appStatusOption,
+                      selected && { backgroundColor: option.background, borderColor: option.color },
+                    ]}
+                    onPress={() => setDraftStatus(option.value)}
+                  >
+                    <Text
+                      style={[
+                        styles.appStatusOptionText,
+                        selected && { color: option.color, fontWeight: "700" },
+                      ]}
+                    >
+                      {i18n.t(option.labelKey)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TextInput
+              style={styles.appNoteInput}
+              value={draftNote}
+              onChangeText={setDraftNote}
+              placeholder={i18n.t("applicationReplyPlaceholder")}
+              multiline
+              maxLength={500}
+              textAlignVertical="top"
+            />
+            <View style={styles.appModalActions}>
+              <TouchableOpacity
+                style={[styles.appModalButton, styles.appModalCancel]}
+                onPress={closeEditor}
+                disabled={saving}
+              >
+                <Text style={styles.appModalCancelText}>{i18n.t("cancel")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.appModalButton, styles.appModalSave, saving && { opacity: 0.6 }]}
+                onPress={saveEditor}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.appModalSaveText}>{i18n.t("save")}</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -923,6 +1039,100 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 5,
     lineHeight: 24,
+  },
+  appCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  appCardAction: {
+    color: "#007bff",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  appModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.48)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  appModalDialog: {
+    width: "100%",
+    maxWidth: 480,
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    padding: 18,
+  },
+  appModalTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: "#222",
+  },
+  appModalSubtitle: {
+    fontSize: 14,
+    color: "#667085",
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  appStatusOptions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 14,
+  },
+  appStatusOption: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    backgroundColor: "#fff",
+  },
+  appStatusOptionText: {
+    fontSize: 15,
+    color: "#344054",
+  },
+  appNoteInput: {
+    height: 100,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 5,
+    padding: 10,
+    fontSize: 16,
+    backgroundColor: "#fff",
+  },
+  appModalActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 16,
+  },
+  appModalButton: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 5,
+  },
+  appModalCancel: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    backgroundColor: "#fff",
+  },
+  appModalCancelText: {
+    color: "#344054",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  appModalSave: {
+    backgroundColor: "#007bff",
+  },
+  appModalSaveText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "bold",
   },
   noData: {
     textAlign: "center",
