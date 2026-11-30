@@ -898,5 +898,11 @@
   "resumeAssessment": "Resume",
   "startOverAssessment": "Start over",
   "giftAssessmentPrivacyTitle": "Before You Begin",
-  "giftAssessmentPrivacyMessage": "Your privacy matters. This assessment does not ask for or collect personally identifiable information in your answers. Your individual choices are used only during this attempt to calculate your scores and are not stored long term. Only the final gift scores are saved; for guests, the result stays in this device's cache. Please answer honestly based on your own experience."
+  "giftAssessmentPrivacyMessage": "Your privacy matters. This assessment does not ask for or collect personally identifiable information in your answers. Your individual choices are used only during this attempt to calculate your scores and are not stored long term. Only the final gift scores are saved; for guests, the result stays in this device's cache. Please answer honestly based on your own experience.",
+  "giftInsightsTitle": "What your leading gifts mean",
+  "giftServeIdeas": "Ways you could serve",
+  "giftDefinitionTitle": "Definition and Scripture",
+  "giftViewDefinition": "See definition and Scripture",
+  "giftResultsNote": "This assessment reflects your experience and leanings so far; it is not a final verdict. Talk the result over with a pastor or your small group leader, and let it be confirmed over time as you serve.",
+  "giftTapForInsight": "Tap any gift to read what it means"
 }

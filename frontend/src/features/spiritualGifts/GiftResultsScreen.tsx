@@ -27,6 +27,7 @@ import {
   type SpiritualGiftResult,
   type SupportedLanguage,
 } from "./spiritualGiftData";
+import { getGiftInsight } from "./spiritualGiftInsights";
 import {
   getGuestSpiritualGiftResult,
   getMySpiritualGiftResult,
@@ -117,12 +118,23 @@ export default function GiftResultsScreen() {
     const title = locale === "en" ? "Spiritual Gift Discovery Results" : "属灵恩赐自测结果";
     const topTitle = locale === "en" ? "Leading gifts" : "主要恩赐";
     const allTitle = locale === "en" ? "All scores" : "全部得分";
+    const serveTitle = i18n.t("giftServeIdeas");
     const lines = [
       title,
       `${locale === "en" ? "Completed" : "完成日期"}: ${date}`,
       "",
       `${topTitle}: ${allTop.map((item) => `${item.gift.name[locale]} (${item.score}/15)`).join(", ")}`,
       "",
+      // The reading travels with the scores, so whoever the result is pasted to
+      // (a group leader, a pastor) sees what it means without opening the app.
+      ...allTop.flatMap((item) => {
+        const insight = getGiftInsight(item.gift.id);
+        return [
+          `${item.gift.name[locale]}: ${insight.summary[locale]}`,
+          `${serveTitle}: ${insight.ministries[locale].join(locale === "en" ? "; " : "；")}`,
+          "",
+        ];
+      }),
       `${allTitle}:`,
       ...ranked.map((item) => `${item.gift.name[locale]}: ${item.score}/15`),
     ];
@@ -149,9 +161,11 @@ export default function GiftResultsScreen() {
     );
   }
 
-  return (
-    <View style={styles.screen}>
-      <View style={[styles.content, { width: contentWidth }]}>
+  // Everything above the score rows. The whole page is one list so the reading
+  // can run as long as it needs; pinned in a fixed-height header it would push
+  // the 25 scores off small screens.
+  const listHeader = (
+    <View>
         <Text style={styles.heading}>{i18n.t("yourLeadingGifts")}</Text>
         <View style={styles.topRow}>
           {podium.map((item) => {
@@ -189,14 +203,63 @@ export default function GiftResultsScreen() {
           </TouchableOpacity>
         )}
 
-        <Text style={styles.allScoresTitle}>{i18n.t("allGiftScores")}</Text>
+        <Text style={styles.sectionTitle}>{i18n.t("giftInsightsTitle")}</Text>
+        {visibleTop.map((item) => {
+          const insight = getGiftInsight(item.gift.id);
+          return (
+            <View key={item.gift.id} style={styles.insightCard}>
+              <View style={styles.insightHeader}>
+                <Text style={styles.insightName}>{item.gift.name[locale]}</Text>
+                <Text style={styles.insightScore}>{item.score}/15</Text>
+              </View>
+              <Text style={styles.insightSummary}>{insight.summary[locale]}</Text>
+              <Text style={styles.insightLabel}>{i18n.t("giftServeIdeas")}</Text>
+              {insight.ministries[locale].map((ministry) => (
+                <View key={ministry} style={styles.bulletRow}>
+                  <Text style={styles.bullet}>•</Text>
+                  <Text style={styles.bulletText}>{ministry}</Text>
+                </View>
+              ))}
+              <TouchableOpacity
+                style={styles.definitionLink}
+                onPress={() => setSelectedGift(item.gift)}
+              >
+                <Text style={styles.definitionLinkText}>{i18n.t("giftViewDefinition")}</Text>
+                <Ionicons name="chevron-forward" size={14} color="#176B55" />
+              </TouchableOpacity>
+            </View>
+          );
+        })}
+
+        <View style={styles.note}>
+          <Ionicons name="information-circle-outline" size={18} color="#667085" />
+          <Text style={styles.noteText}>{i18n.t("giftResultsNote")}</Text>
+        </View>
+
+        <Text style={styles.sectionTitle}>{i18n.t("allGiftScores")}</Text>
+        <Text style={styles.sectionHint}>{i18n.t("giftTapForInsight")}</Text>
+    </View>
+  );
+
+  return (
+    <View style={styles.screen}>
+      <View style={[styles.content, { width: contentWidth }]}>
         <FlatList
-          style={styles.scoreList}
+          style={styles.list}
           data={ranked}
           keyExtractor={(item) => item.gift.id}
           showsVerticalScrollIndicator
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.scoreRow} onPress={() => setSelectedGift(item.gift)}>
+          ListHeaderComponent={listHeader}
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item, index }) => (
+            <TouchableOpacity
+              style={[
+                styles.scoreRow,
+                index === 0 && styles.scoreRowFirst,
+                index === ranked.length - 1 && styles.scoreRowLast,
+              ]}
+              onPress={() => setSelectedGift(item.gift)}
+            >
               <View style={styles.scoreLabelArea}>
                 <Text style={styles.scoreName}>{item.gift.name[locale]}</Text>
                 <View style={styles.scoreTrack}>
@@ -273,7 +336,24 @@ export default function GiftResultsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F6F8FA", alignItems: "center" },
   center: { flex: 1, backgroundColor: "#F6F8FA", alignItems: "center", justifyContent: "center" },
-  content: { flex: 1, paddingHorizontal: 2, paddingTop: 14, paddingBottom: 12 },
+  content: { flex: 1, paddingHorizontal: 2, paddingBottom: 12 },
+  list: { flex: 1 },
+  listContent: { paddingTop: 14, paddingBottom: 8 },
+  sectionTitle: { color: "#344054", fontSize: 15, fontWeight: "800", marginTop: 18, marginBottom: 8 },
+  sectionHint: { color: "#667085", fontSize: 12, marginTop: -4, marginBottom: 8 },
+  insightCard: { backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#D9E5DF", padding: 14, marginBottom: 10 },
+  insightHeader: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: 6 },
+  insightName: { flex: 1, color: "#24483C", fontSize: 17, fontWeight: "800" },
+  insightScore: { color: "#667085", fontSize: 13, fontWeight: "700", marginLeft: 8 },
+  insightSummary: { color: "#17212B", fontSize: 15, lineHeight: 24 },
+  insightLabel: { color: "#176B55", fontSize: 13, fontWeight: "800", marginTop: 12, marginBottom: 4 },
+  bulletRow: { flexDirection: "row", paddingVertical: 1 },
+  bullet: { width: 16, color: "#2A8068", fontSize: 14, lineHeight: 22 },
+  bulletText: { flex: 1, color: "#344054", fontSize: 14, lineHeight: 22 },
+  definitionLink: { minHeight: 36, flexDirection: "row", alignItems: "center", alignSelf: "flex-start", marginTop: 6 },
+  definitionLinkText: { color: "#176B55", fontSize: 13, fontWeight: "700" },
+  note: { flexDirection: "row", gap: 8, backgroundColor: "#EEF2F0", borderRadius: 8, padding: 12, marginTop: 2 },
+  noteText: { flex: 1, color: "#475467", fontSize: 13, lineHeight: 20 },
   heading: { color: "#17212B", fontSize: 20, fontWeight: "800", textAlign: "center", marginBottom: 10 },
   topRow: { minHeight: 136, flexDirection: "row", alignItems: "flex-end", gap: 8 },
   topCard: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#D9E5DF", alignItems: "center", justifyContent: "center", padding: 8 },
@@ -286,9 +366,11 @@ const styles = StyleSheet.create({
   topScore: { color: "#667085", fontSize: 12, marginTop: 4, fontWeight: "700" },
   tieButton: { minHeight: 34, flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: 5 },
   tieButtonText: { color: "#176B55", fontSize: 12, fontWeight: "700" },
-  allScoresTitle: { color: "#344054", fontSize: 14, fontWeight: "800", marginTop: 8, marginBottom: 6 },
-  scoreList: { flex: 1, minHeight: 145, backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#E4E7EC" },
-  scoreRow: { minHeight: 48, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#EAECF0" },
+  // The rows are the list's own items now, so the white card they used to sit in
+  // is drawn by the rows themselves: side borders on each, caps on the ends.
+  scoreRow: { minHeight: 48, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 7, backgroundColor: "#FFFFFF", borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#E4E7EC", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#EAECF0" },
+  scoreRowFirst: { borderTopWidth: 1, borderTopLeftRadius: 8, borderTopRightRadius: 8 },
+  scoreRowLast: { borderBottomWidth: 1, borderBottomColor: "#E4E7EC", borderBottomLeftRadius: 8, borderBottomRightRadius: 8 },
   scoreLabelArea: { flex: 1, marginRight: 12 },
   scoreName: { color: "#344054", fontSize: 13, fontWeight: "700" },
   scoreTrack: { height: 3, backgroundColor: "#E4E7EC", borderRadius: 2, marginTop: 5, overflow: "hidden" },

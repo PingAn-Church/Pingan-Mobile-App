@@ -898,5 +898,11 @@
   "resumeAssessment": "继续作答",
   "startOverAssessment": "重新开始",
   "giftAssessmentPrivacyTitle": "开始前请留意",
-  "giftAssessmentPrivacyMessage": "请放心作答。本测试不会在题目或答案中收集任何可识别个人身份的信息。每道题的选择仅在本次测试期间用于计算分数，不会被长期保存；系统仅保存最终的恩赐分数，访客结果则保存在本机缓存中。请按自己的真实经历诚实作答。"
+  "giftAssessmentPrivacyMessage": "请放心作答。本测试不会在题目或答案中收集任何可识别个人身份的信息。每道题的选择仅在本次测试期间用于计算分数，不会被长期保存；系统仅保存最终的恩赐分数，访客结果则保存在本机缓存中。请按自己的真实经历诚实作答。",
+  "giftInsightsTitle": "恩赐解读",
+  "giftServeIdeas": "可以尝试的服侍方向",
+  "giftDefinitionTitle": "定义与经文",
+  "giftViewDefinition": "查看定义与经文",
+  "giftResultsNote": "自测反映的是你目前的经历和倾向，并不是最终定论。建议带着结果和牧者或小组长聊一聊，在实际服侍中慢慢印证。",
+  "giftTapForInsight": "点击任意一项查看解读"
 }

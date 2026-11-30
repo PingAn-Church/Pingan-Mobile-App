@@ -39,6 +39,26 @@ English edition of the source document.
 - Obvious spacing, punctuation, duplicated words, and simplified/traditional
   Chinese inconsistencies were normalized without changing the scoring order.
 
+## Plain-language guidance (draft, pending review)
+
+`frontend/src/features/spiritualGifts/spiritualGiftInsights.ts` holds, for each
+gift, a one-or-two-sentence everyday summary and three suggested places to
+serve. The results screen shows these for the leading gifts, and the gift
+dialog shows them above the formal definition.
+
+This text is **not** from the Wagner source. It was drafted for the app and has
+not yet been reviewed by church staff. Points a reviewer should check:
+
+- Whether each summary matches how the church teaches that gift, especially
+  Prophecy, Miracles, Healing, Tongues, Interpretation and Exorcism.
+- Whether the suggested ministries exist here under those names. They are
+  generic (prayer meeting, welcome team, care visits), not this church's actual
+  team list, and nothing links to a team or sign-up yet.
+- The note under the results, which asks the reader to talk the result over
+  with a pastor or small group leader.
+
+The formal definitions, the questions and the scoring are unchanged.
+
 ## Persistence contract
 
 - Guest results are local cache data and are removed by Storage > Clear cache.
