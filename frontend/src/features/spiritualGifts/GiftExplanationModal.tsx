@@ -12,6 +12,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import i18n from "../../../i18n";
 import type { SpiritualGiftDefinition, SupportedLanguage } from "./spiritualGiftData";
+import { getGiftInsight } from "./spiritualGiftInsights";
 
 interface Props {
   gift: SpiritualGiftDefinition | null;
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export default function GiftExplanationModal({ gift, language, onClose }: Props) {
+  const insight = gift ? getGiftInsight(gift.id) : null;
   return (
     <Modal visible={!!gift} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
@@ -37,6 +39,21 @@ export default function GiftExplanationModal({ gift, language, onClose }: Props)
             </TouchableOpacity>
           </View>
           <ScrollView showsVerticalScrollIndicator={false}>
+            {/* Everyday reading first; the formal definition and its references
+                follow for anyone who wants the source wording. */}
+            {insight && (
+              <>
+                <Text style={styles.summary}>{insight.summary[language]}</Text>
+                <Text style={styles.sectionLabel}>{i18n.t("giftServeIdeas")}</Text>
+                {insight.ministries[language].map((ministry) => (
+                  <View key={ministry} style={styles.bulletRow}>
+                    <Text style={styles.bullet}>•</Text>
+                    <Text style={styles.bulletText}>{ministry}</Text>
+                  </View>
+                ))}
+                <Text style={styles.sectionLabel}>{i18n.t("giftDefinitionTitle")}</Text>
+              </>
+            )}
             <Text style={styles.description}>{gift?.description[language]}</Text>
           </ScrollView>
         </View>
@@ -75,5 +92,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: -8,
   },
-  description: { color: "#475467", fontSize: 15, lineHeight: 24 },
+  summary: { color: "#17212B", fontSize: 16, lineHeight: 25 },
+  sectionLabel: { color: "#176B55", fontSize: 13, fontWeight: "800", marginTop: 16, marginBottom: 6 },
+  bulletRow: { flexDirection: "row", paddingVertical: 2 },
+  bullet: { width: 16, color: "#2A8068", fontSize: 15, lineHeight: 23 },
+  bulletText: { flex: 1, color: "#344054", fontSize: 15, lineHeight: 23 },
+  description: { color: "#475467", fontSize: 14, lineHeight: 22 },
 });

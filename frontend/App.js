@@ -22,6 +22,7 @@ import ProfilePage, {
 } from "./src/pages/Others/ProfilePage";
 import HomePage, { VideosPage } from "./src/pages/Homepage/HomePage";
 import FormApplicationPage from "./src/pages/Homepage/FormApplicationPage";
+import MyApplicationsPage from "./src/pages/Homepage/MyApplicationsPage";
 import GiftDiscoveryScreen from "./src/features/spiritualGifts/GiftDiscoveryScreen";
 import GiftAssessmentScreen from "./src/features/spiritualGifts/GiftAssessmentScreen";
 import GiftResultsScreen from "./src/features/spiritualGifts/GiftResultsScreen";
@@ -393,6 +394,7 @@ const ROOT_BACK_FALLBACKS = {
   DetailedPrivateChat: CHAT_LIST_ROUTE,
   DetailedGroupChat: CHAT_LIST_ROUTE,
   FormApplication: "HomeTabs",
+  MyApplications: "HomeTabs",
   GiftDiscovery: "HomeTabs",
   GiftAssessment: "GiftDiscovery",
   GiftResults: "HomeTabs",
@@ -603,6 +605,7 @@ export default function App() {
                     component={FormApplicationPage}
                     options={{ headerTitle: "" }}
                   />
+                  <Stack.Screen name="MyApplications" component={MyApplicationsPage} />
                   <Stack.Screen name="GiftDiscovery" component={GiftDiscoveryScreen} />
                   <Stack.Screen name="GiftAssessment" component={GiftAssessmentScreen} />
                   <Stack.Screen name="GiftResults" component={GiftResultsScreen} />

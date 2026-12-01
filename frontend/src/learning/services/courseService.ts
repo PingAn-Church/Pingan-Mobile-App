@@ -92,6 +92,23 @@ export const getPublishedCourses = async (params: {
   };
 };
 
+/**
+ * Published courses carrying any of the given tags (whole-tag match, any case).
+ * Public endpoint; returns at most `limit` suggestions, newest first.
+ */
+export const getCoursesByTags = async (
+  tags: string[],
+  limit = 6
+): Promise<LearningCourse[]> => {
+  if (tags.length === 0) return [];
+  const res = await apiService.get<any>("/getCoursesByTags", {
+    tags: tags.join(","),
+    limit: String(limit),
+  });
+  const arr = Array.isArray(res?.data) ? res.data : [];
+  return arr.map(mapCourse);
+};
+
 export const getCourseDetail = async (
   courseId: string
 ): Promise<LearningCourseDetail> => {

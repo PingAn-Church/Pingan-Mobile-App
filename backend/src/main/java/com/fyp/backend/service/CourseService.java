@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -123,6 +125,48 @@ public class CourseService {
         pagination.put("hasMore", result.hasNext());
         response.put("pagination", pagination);
         return response;
+    }
+
+    /** How many tags one lookup may name, and how many candidate rows it may read. */
+    static final int MAX_TAG_TERMS = 12;
+    static final int MAX_TAG_CANDIDATES = 100;
+    static final int MAX_TAG_RESULTS = 12;
+
+    /**
+     * Published courses carrying at least one of {@code tags}, newest first.
+     *
+     * Tags live in one comma-separated column, so SQL can only narrow by
+     * substring; the whole-tag comparison is done here on that shortlist.
+     * Without it "service" would match a course tagged "customer service". The
+     * shortlist is capped, which is fine for what this serves: a handful of
+     * suggestions, not a browsable page.
+     */
+    public List<Map<String, Object>> listPublishedCoursesByTags(List<String> tags, int limit) {
+        List<String> wanted = tags == null ? List.of() : tags.stream()
+                .filter(Objects::nonNull)
+                .map(tag -> tag.trim().toLowerCase(Locale.ROOT))
+                .filter(tag -> !tag.isEmpty() && tag.length() <= 40)
+                .distinct()
+                .limit(MAX_TAG_TERMS)
+                .collect(Collectors.toList());
+        if (wanted.isEmpty()) return List.of();
+
+        Specification<Course> spec = (root, query, cb) -> cb.and(
+                cb.equal(root.get("isPublished"), true),
+                cb.or(wanted.stream()
+                        .map(tag -> cb.like(cb.lower(root.get("tags")), "%" + tag + "%"))
+                        .toArray(Predicate[]::new)));
+        Sort sort = Sort.by(Sort.Direction.DESC, "updatedAt").and(Sort.by(Sort.Direction.DESC, "id"));
+        List<Course> candidates = courseRepository
+                .findAll(spec, PageRequest.of(0, MAX_TAG_CANDIDATES, sort)).getContent();
+
+        int safeLimit = Math.max(1, Math.min(limit, MAX_TAG_RESULTS));
+        List<Course> matches = candidates.stream()
+                .filter(course -> splitTags(course.getTags()).stream()
+                        .anyMatch(tag -> wanted.contains(tag.toLowerCase(Locale.ROOT))))
+                .limit(safeLimit)
+                .collect(Collectors.toList());
+        return courseSummaryMaps(matches, false);
     }
 
     /** Maps the public sortBy key to a Course entity property for DB-side sorting. */

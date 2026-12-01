@@ -19,6 +19,9 @@ import { fetchVideos } from "../../service/VideoService";
 import { Ionicons } from "@expo/vector-icons";
 import PlatformWebView from "../../components/PlatformWebView";
 import { getPublishedCourses } from "../../learning/services/courseService";
+import { getMyCourses } from "../../learning/services/enrollmentService";
+import { getDailyVerse } from "../../service/BibleService";
+import DailyVerseCard from "../../components/DailyVerseCard";
 import CourseCoverImage from "../../learning/components/CourseCoverImage";
 import i18n from "../../../i18n";
 import { LanguageContext } from "../../context/LanguageContext";
@@ -51,6 +54,8 @@ export default function HomePage() {
   const [events, setEvents] = useState([]);
   const [videos, setVideos] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [dailyVerse, setDailyVerse] = useState(null);
+  const [continueCourse, setContinueCourse] = useState(null);
 
   const convertToDateTime = (dateString, timeString) => {
     if (!dateString || !timeString) return NaN;
@@ -75,8 +80,38 @@ export default function HomePage() {
       if (user) loadEvents();
       else setEvents([]);
       loadCourses();
-    }, [isDesktop, user?.id])
+      loadDailyVerse();
+      if (user) loadContinueCourse();
+      else setContinueCourse(null);
+    }, [isDesktop, user?.id, language])
   );
+
+  // The verse comes worded for the reader's language, so it reloads on a
+  // language toggle. A failure leaves the card out rather than showing an error
+  // on the first thing people see.
+  const loadDailyVerse = async () => {
+    try {
+      setDailyVerse(await getDailyVerse(language));
+    } catch (error) {
+      console.error(error);
+      setDailyVerse(null);
+    }
+  };
+
+  // The course to pick back up: of those not yet finished, the one furthest
+  // along. Enrolments carry no "last opened" time, so nearest-to-done is the
+  // best available guess at what the learner is in the middle of.
+  const loadContinueCourse = async () => {
+    try {
+      const { courses: enrolled } = await getMyCourses();
+      const unfinished = enrolled.filter((course) => !course.isCompleted);
+      unfinished.sort((a, b) => b.progressPercentage - a.progressPercentage);
+      setContinueCourse(unfinished[0] || null);
+    } catch (error) {
+      console.error(error);
+      setContinueCourse(null);
+    }
+  };
 
   const loadCourses = async () => {
     try {
@@ -134,6 +169,13 @@ export default function HomePage() {
       contentContainerStyle={styles.scrollContentContainer}
     >
       <View style={[styles.responsiveWrapper, { width: contentWidth }]}>
+
+        {/* Verse of the day. Absent until it loads, and stays absent if it fails. */}
+        {dailyVerse && (
+          <View style={styles.verseSection}>
+            <DailyVerseCard verse={dailyVerse} />
+          </View>
+        )}
 
         {/* Section 1: Announcements. Hidden entirely when there are none, rather
             than leaving a heading above an empty carousel. This also covers the
@@ -200,6 +242,35 @@ export default function HomePage() {
               <Text style={styles.viewAllText}>{`${i18n.t("viewAll")} →`}</Text>
             </TouchableOpacity>
           </View>
+          {continueCourse && (
+            <TouchableOpacity
+              style={styles.continueCard}
+              onPress={() =>
+                navigation.navigate("LearningCourseDetail", { courseId: continueCourse.id })
+              }
+            >
+              <View style={styles.continueBody}>
+                <Text style={styles.continueLabel}>{i18n.t("continueLearning")}</Text>
+                <Text style={styles.continueTitle} numberOfLines={1}>
+                  {continueCourse.title}
+                </Text>
+                <View style={styles.continueTrack}>
+                  <View
+                    style={[
+                      styles.continueFill,
+                      { width: `${Math.max(0, Math.min(100, continueCourse.progressPercentage))}%` },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.continueMeta}>
+                  {continueCourse.completedSections}/{continueCourse.totalSections} {i18n.t("modules")}
+                  {" · "}
+                  {Math.round(continueCourse.progressPercentage)}%
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={22} color="#007bff" />
+            </TouchableOpacity>
+          )}
           {courses.length > 0 ? (
             <ScrollView
               horizontal={!isDesktop}
@@ -588,7 +659,36 @@ const styles = StyleSheet.create({
     maxWidth: 560,
   },
 
+  // Verse of the day
+  verseSection: {
+    marginTop: 20,
+    width: '100%',
+  },
+
   // Learning
+  continueCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 15,
+    marginBottom: 14,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: "#F2F6FB",
+    borderWidth: 1,
+    borderColor: "#D6E4F5",
+  },
+  continueBody: { flex: 1, marginRight: 10 },
+  continueLabel: { fontSize: 13, fontWeight: "700", color: "#175CD3", marginBottom: 4 },
+  continueTitle: { fontSize: 16, fontWeight: "700", color: "#222" },
+  continueTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#D6E4F5",
+    marginTop: 10,
+    overflow: "hidden",
+  },
+  continueFill: { height: "100%", backgroundColor: "#007bff" },
+  continueMeta: { fontSize: 13, color: "#667085", marginTop: 6 },
   courseCard: {
     width: 220,
     marginHorizontal: 8,

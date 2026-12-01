@@ -16,8 +16,10 @@ import defaultProfileImage from "../../../assets/user.png";
 import appIcon from "../../../assets/icon.png";
 import i18n from "../../../i18n";
 import CachedImage from "../CachedImage";
-import { spanStyle } from "../RichText";
-import { parseInlineMarkup, stripInlineMarkup } from "../../utils/inlineMarkup";
+import RichText, { spanStyle } from "../RichText";
+import { stripInlineMarkup } from "../../utils/inlineMarkup";
+import { parseMarkupAndLinks } from "../../utils/links";
+import { openLink } from "../../utils/openLink";
 import { kindOf, messagePreview } from "../../utils/messageKinds";
 import { displayEmoji } from "../../utils/reactions";
 import { stickerForMessage, stickerLabel } from "../../utils/stickers";
@@ -42,6 +44,14 @@ const SWIPE_MAX = 72;
 
 const isLocalOnly = (message) =>
   typeof message?.messageId === "string" && message.messageId.startsWith("local-");
+
+/** "Read by 3", "Read by all" or "no one yet", from a group message's receipt. */
+const readReceiptLabel = ({ count, total }) =>
+  total > 0 && count >= total
+    ? i18n.t("readByAll")
+    : count > 0
+      ? i18n.t("readByCount", { count })
+      : i18n.t("readByNone");
 
 /**
  * The quoted message at the top of a reply. Tapping it jumps to the original.
@@ -116,6 +126,11 @@ export default function MessageBubble({
   onClosePoll,
   onShowVoters,
   isGroupAdmin = false,
+  // A failed message of yours: sends it again from what the bubble holds.
+  onResend,
+  // Your own group message: { count, total } members past it (see ChatPage), or null.
+  readReceipt = null,
+  onShowReaders,
   canReply = true,
   highlighted = false,
 }) {
@@ -320,9 +335,15 @@ export default function MessageBubble({
         })()
       ) : isNotice ? (
         <View style={styles.messageContentContainer}>
-          <Text selectable style={[styles.content, styles.noticeContent]}>
-            {String(item.content || "").replace(/^📌\s*/, "")}
-          </Text>
+          {/* A notice carries its links too; that is often the point of one. */}
+          <RichText
+            selectable
+            links
+            linkStyle={styles.linkInReceived}
+            onLinkLongPress={Platform.OS === "web" ? undefined : longPress}
+            style={[styles.content, styles.noticeContent]}
+            text={String(item.content || "").replace(/^📌\s*/, "")}
+          />
         </View>
       ) : (
         <View style={styles.messageContentContainer}>
@@ -333,37 +354,53 @@ export default function MessageBubble({
               isMe ? styles.contentSent : styles.contentReceived,
             ]}
           >
-            {/* Markup outside, mentions inside: "*see @Name*" is bold with the
-                name still highlighted within it. */}
-            {parseInlineMarkup(item.content).map((span, spanIndex) => (
-              <Text key={spanIndex} style={spanStyle(span)}>
-                {splitOnMentions(span.text, mentionLabels).map((part, partIndex) =>
-                  part.isMention ? (
-                    <Text
-                      key={partIndex}
-                      style={isMe ? styles.mentionInSent : styles.mentionInReceived}
-                    >
-                      {part.text}
-                    </Text>
-                  ) : (
-                    part.text
-                  )
-                )}
-              </Text>
-            ))}
+            {/* Links outermost, then markup, then mentions: a link's own _ and *
+                are never markers, a link inside *bold* stays bold, and
+                "*see @Name*" is bold with the name still highlighted within it. */}
+            {parseMarkupAndLinks(item.content).map((span, spanIndex) =>
+              span.url ? (
+                <Text
+                  key={spanIndex}
+                  style={[spanStyle(span), isMe ? styles.linkInSent : styles.linkInReceived]}
+                  onPress={() => openLink(span.url)}
+                  // The link would otherwise swallow the long-press that opens the menu.
+                  onLongPress={Platform.OS === "web" ? undefined : longPress}
+                  accessibilityRole="link"
+                >
+                  {span.text}
+                </Text>
+              ) : (
+                <Text key={spanIndex} style={spanStyle(span)}>
+                  {splitOnMentions(span.text, mentionLabels).map((part, partIndex) =>
+                    part.isMention ? (
+                      <Text
+                        key={partIndex}
+                        style={isMe ? styles.mentionInSent : styles.mentionInReceived}
+                      >
+                        {part.text}
+                      </Text>
+                    ) : (
+                      part.text
+                    )
+                  )}
+                </Text>
+              )
+            )}
           </Text>
 
           {showTranslation && (
             <View style={styles.translationContainer}>
               <View style={styles.translationDivider} />
-              <Text
+              <RichText
+                links
+                linkStyle={isMe ? styles.linkInSent : styles.linkInReceived}
+                onLinkLongPress={Platform.OS === "web" ? undefined : longPress}
                 style={[
                   styles.translatedText,
                   isMe ? styles.contentSent : styles.contentReceived,
                 ]}
-              >
-                {translation.text}
-              </Text>
+                text={translation.text}
+              />
             </View>
           )}
         </View>
@@ -396,6 +433,40 @@ export default function MessageBubble({
         >
           {formatDeliveryStateLabel(outgoingDeliveryState)}
         </Text>
+      )}
+      {/* A group keeps no receipts; the members' read watermarks say how many
+          have read this far. Tap for who. */}
+      {readReceipt && !isPending && !isFailed && (
+        <Pressable
+          onPress={onShowReaders ? () => onShowReaders(item) : undefined}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={readReceiptLabel(readReceipt)}
+        >
+          <Text
+            style={[
+              styles.deliveryStatus,
+              isCard ? styles.imageTimestamp : styles.timestampSent,
+              isVoice ? styles.deliveryStatusVoice : null,
+              !isCard && readReceipt.total > 0 && readReceipt.count >= readReceipt.total
+                ? styles.deliveryStatusSeen
+                : null,
+            ]}
+          >
+            {readReceiptLabel(readReceipt)}
+          </Text>
+        </Pressable>
+      )}
+      {isFailed && onResend && (
+        <Pressable
+          onPress={() => onResend(item)}
+          style={styles.resendButton}
+          accessibilityRole="button"
+          accessibilityLabel={i18n.t("resend")}
+        >
+          <Ionicons name="refresh" size={12} color="#E35D5D" />
+          <Text style={styles.resendText}>{i18n.t("resend")}</Text>
+        </Pressable>
       )}
     </TouchableOpacity>
   );
@@ -491,6 +562,20 @@ export default function MessageBubble({
       </View>
     </View>
   );
+
+  // A recalled message is a line, not a bubble: who took it back, centred and
+  // unsigned like a date separator, with nothing on it to press or react to.
+  if (item.recalled) {
+    return (
+      <View style={styles.recalledRow}>
+        <Text style={styles.recalledText}>
+          {isMe
+            ? i18n.t("youRecalledMessage")
+            : i18n.t("someoneRecalledMessage", { name: senderName })}
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <Animated.View
@@ -612,6 +697,36 @@ const styles = StyleSheet.create({
   failedMessage: {
     borderWidth: 1,
     borderColor: "#E35D5D",
+  },
+  resendButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-end",
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: "rgba(227,93,93,0.12)",
+  },
+  resendText: {
+    fontSize: webFontSize(11),
+    color: "#E35D5D",
+    fontWeight: "600",
+    marginLeft: 4,
+  },
+  recalledRow: {
+    alignItems: "center",
+    marginVertical: 6,
+    paddingHorizontal: 24,
+  },
+  recalledText: {
+    fontSize: webFontSize(12),
+    color: "#7A7A80",
+    backgroundColor: "#E5E5EA",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    textAlign: "center",
   },
   // Group chats only: an incoming message is drawn as [avatar][name over bubble],
   // so you can tell who is speaking without opening the participant list.
@@ -772,6 +887,9 @@ const styles = StyleSheet.create({
   },
   mentionInSent: { fontWeight: "700", color: "#FFE8C7" },
   mentionInReceived: { fontWeight: "700", color: "#C2410C" },
+  // A link keeps to its bubble: pale on the sender's blue, the system blue on grey.
+  linkInSent: { color: "#DCEBFF", textDecorationLine: "underline" },
+  linkInReceived: { color: "#0A84FF", textDecorationLine: "underline" },
   content: {
     fontSize: webFontSize(16),
     lineHeight: Platform.OS === "web" ? 24 : 21,

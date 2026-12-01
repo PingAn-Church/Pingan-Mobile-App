@@ -83,6 +83,9 @@ export const NotificationProvider = ({ children }) => {
             // "An event you registered for starts soon." The id rides in its own
             // key, never conversationId, so older builds just open the app.
             navigation.navigate("Events Detail", { eventId });
+          } else if (conversationType === "application-update") {
+            // An admin moved or answered one of this person's form applications.
+            navigation.navigate("MyApplications");
           } else if (conversationType === "learning") {
             // Enrolment, completion, quiz-passed, achievement and goal pushes
             // carry no conversation — land the learner on their courses hub
