@@ -2,6 +2,7 @@ package com.fyp.backend.model;
 
 import java.time.LocalDateTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -20,6 +21,29 @@ public class FormApplication {
     private String applicationType;
     private String remarks;
     private LocalDateTime submittedAt;
+
+    // Added by V2__form_application_tracking.sql. All nullable: rows from before
+    // that migration have none of them.
+
+    /** Who submitted it. Null on rows that predate ownership. */
+    @Column(name = "user_id")
+    private Long userId;
+
+    /** A {@link FormApplicationStatus} name; null reads as PENDING. */
+    @Column(length = 32)
+    private String status;
+
+    /** An admin's reply, shown to the applicant. */
+    @Column(name = "admin_note", length = 500)
+    private String adminNote;
+
+    /** When the status or note last changed; null until an admin acts. */
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    /** The admin who last changed the status or note. */
+    @Column(name = "handled_by")
+    private Long handledBy;
 
     // Default constructor
     public FormApplication() {
@@ -49,4 +73,19 @@ public class FormApplication {
 
     public LocalDateTime getSubmittedAt() { return submittedAt; }
     public void setSubmittedAt(LocalDateTime submittedAt) { this.submittedAt = submittedAt; }
+
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    public String getAdminNote() { return adminNote; }
+    public void setAdminNote(String adminNote) { this.adminNote = adminNote; }
+
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public Long getHandledBy() { return handledBy; }
+    public void setHandledBy(Long handledBy) { this.handledBy = handledBy; }
 }

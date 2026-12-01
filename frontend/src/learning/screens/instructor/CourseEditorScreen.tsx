@@ -644,6 +644,7 @@ export default function CourseEditorScreen() {
 
       <Text style={styles.label}>{i18n.t("tagsLabel")}</Text>
       <TextInput style={styles.input} value={tags} onChangeText={setTags} placeholder={i18n.t("tagsExample")} placeholderTextColor={Colors.textMuted} autoCapitalize="none" />
+      <Text style={styles.tagHint}>{i18n.t("tagsGiftHint")}</Text>
 
       <View style={styles.switchRow}>
         <Text style={styles.label}>{i18n.t("published")}</Text>
@@ -1036,6 +1037,7 @@ export default function CourseEditorScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.primary },
   label: { color: Colors.textSecondary, fontSize: 13, fontWeight: "600", marginBottom: 6, marginTop: 8 },
+  tagHint: { color: Colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 6 },
   input: {
     backgroundColor: Colors.textInputBg,
     color: Colors.textPrimary,

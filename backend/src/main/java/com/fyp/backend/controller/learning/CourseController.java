@@ -42,6 +42,19 @@ public class CourseController {
         return courseService.listPublishedCourses(category, limit, offset, sortBy, sortOrder);
     }
 
+    /**
+     * Published courses tagged with any of the given tags (comma-separated).
+     * Public: the spiritual gifts results screen, which guests can reach, uses it
+     * to suggest courses for the reader's leading gifts.
+     */
+    @GetMapping("/getCoursesByTags")
+    public ApiResponse<List<Map<String, Object>>> getCoursesByTags(
+            @RequestParam(defaultValue = "") String tags,
+            @RequestParam(defaultValue = "6") int limit) {
+        return ApiResponse.ok(courseService.listPublishedCoursesByTags(
+                java.util.Arrays.asList(tags.split(",")), limit));
+    }
+
     @GetMapping("/categoryHandler")
     public ApiResponse<List<Map<String, Object>>> categoryHandler(
             @RequestHeader(value = "Authorization", required = false) String auth) {

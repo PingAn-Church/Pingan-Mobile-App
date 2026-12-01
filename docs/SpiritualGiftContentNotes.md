@@ -39,6 +39,37 @@ English edition of the source document.
 - Obvious spacing, punctuation, duplicated words, and simplified/traditional
   Chinese inconsistencies were normalized without changing the scoring order.
 
+## Plain-language guidance (draft, pending review)
+
+`frontend/src/features/spiritualGifts/spiritualGiftInsights.ts` holds, for each
+gift, a one-or-two-sentence everyday summary and three suggested places to
+serve. The results screen shows these for the leading gifts, and the gift
+dialog shows them above the formal definition.
+
+This text is **not** from the Wagner source. It was drafted for the app and has
+not yet been reviewed by church staff. Points a reviewer should check:
+
+- Whether each summary matches how the church teaches that gift, especially
+  Prophecy, Miracles, Healing, Tongues, Interpretation and Exorcism.
+- Whether the suggested ministries exist here under those names. They are
+  generic (prayer meeting, welcome team, care visits), not this church's actual
+  team list, and none of them links to a particular team.
+- The note under the results, which asks the reader to talk the result over
+  with a pastor or small group leader.
+
+The formal definitions, the questions and the scoring are unchanged.
+
+## Next steps offered on the results screen
+
+- **Serving sign-up.** "I'd like to serve" opens the application form with the
+  type set to Ministry Serving (`SERVING`) and the leading gifts written into
+  the remarks. It is an ordinary form application from there on: it reaches the
+  admins' applications inbox and the member can follow its status.
+- **Related courses.** A published course is suggested when one of its tags is
+  a leading gift's Chinese name, English name or id (`怜悯`, `Mercy`, `mercy`),
+  matched as a whole tag in any letter case. Instructors add the tag in the
+  course editor. Until some course carries such a tag the section is absent.
+
 ## Persistence contract
 
 - Guest results are local cache data and are removed by Storage > Clear cache.

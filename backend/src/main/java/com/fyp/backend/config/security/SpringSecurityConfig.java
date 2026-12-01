@@ -36,10 +36,12 @@ public class SpringSecurityConfig {
                 }) // ✅ NEW: enable CORS rules from WebConfig
                 .authorizeHttpRequests((authorize) -> authorize
                         // Public read-only homepage/catalog content.
-                        .requestMatchers(HttpMethod.GET, "/api/videos/**", "/api/announcements/**")
+                        .requestMatchers(HttpMethod.GET, "/api/videos/**", "/api/announcements/**",
+                                "/api/bible/daily-verse")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/fn/getAllPublishedCourse",
+                                "/api/fn/getCoursesByTags",
                                 "/api/fn/categoryHandler",
                                 "/api/fn/getModuleDetail/**",
                                 "/api/fn/getCourseReviews/**")

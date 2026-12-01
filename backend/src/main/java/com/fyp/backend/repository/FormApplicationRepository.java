@@ -1,5 +1,7 @@
 package com.fyp.backend.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.fyp.backend.model.FormApplication;
@@ -8,4 +10,8 @@ public interface FormApplicationRepository extends JpaRepository<FormApplication
     long countByContactIgnoreCase(String contact);
 
     void deleteByContactIgnoreCase(String contact);
+
+    Page<FormApplication> findByUserId(Long userId, Pageable pageable);
+
+    void deleteByUserId(Long userId);
 }
