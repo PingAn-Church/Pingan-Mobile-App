@@ -20,7 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,6 +60,21 @@ class MediaControllerTest {
     @MockBean private OSSService ossService;
     @MockBean private JwtUtil jwtUtil;
     @MockBean private UserRepository userRepository;
+
+    /**
+     * Streams the body on the request thread. With a real executor the stream thread
+     * commits the response (Spring Security writes its headers on commit) while the
+     * request thread is still unwinding HeaderWriterFilter, and both write into
+     * MockHttpServletResponse's unsynchronised header map: an occasional
+     * ConcurrentModificationException in whichever streaming test lost the race.
+     */
+    @TestConfiguration
+    static class InlineStreaming {
+        @Bean(name = "applicationTaskExecutor")
+        AsyncTaskExecutor applicationTaskExecutor() {
+            return new TaskExecutorAdapter(new SyncTaskExecutor());
+        }
+    }
 
     private String signedUrl(String objectKey) {
         return "/media/" + objectKey + "?" + mediaTokenService.mintQuery(objectKey);
