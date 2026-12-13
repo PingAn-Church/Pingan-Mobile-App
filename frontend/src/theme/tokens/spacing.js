@@ -9,4 +9,8 @@ export const spacing = {
   xl: 24,
   "2xl": 32,
   "3xl": 40,
+
+  // Named gaps (not steps on the grid above)
+  targetGap: 8, // between neighbouring tappable things (stacked buttons, composer icons)
+  paragraph: 16, // between paragraphs of reading text
 };

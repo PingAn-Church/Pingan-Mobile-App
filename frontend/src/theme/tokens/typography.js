@@ -27,21 +27,27 @@ const text = (size, weight, color, lh) => ({
   color, // name of a colour token
 });
 
-// Text styles by role.
-export const textVariants = {
-  pageTitle: text(fontSize["2xl"], fontWeight.bold, "textPrimary", lineHeight.tight),
-  sectionTitle: text(fontSize.xl, fontWeight.bold, "textPrimary", lineHeight.tight),
-  cardTitle: text(fontSize.lg, fontWeight.bold, "textPrimary", lineHeight.tight),
-  cardTitleSmall: text(fontSize.md, fontWeight.bold, "textPrimary", lineHeight.tight),
-  bodyLarge: text(fontSize.lg, fontWeight.regular, "textBody", lineHeight.normal),
-  body: text(fontSize.md, fontWeight.regular, "textBody", lineHeight.normal),
-  secondary: text(fontSize.sm, fontWeight.regular, "textSecondary", lineHeight.normal),
-  caption: text(fontSize.xs, fontWeight.regular, "textSecondary", lineHeight.normal),
-  // Links are single-line, so no lineHeight: on some Android phones (e.g. Samsung)
-  // a fixed lineHeight on semibold text clips the last character ("View all →").
-  link: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: "primary" },
-  // Button labels are single-line too (same Android clipping reason).
-  button: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: "onPrimary" },
-  // Count bubbles (unread, online) and status pills (Admin, AI). Single-line too (same reason).
-  badge: { fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: "onPrimary" },
-};
+// Text styles by role, built from a theme's font sizes. Every theme uses the
+// same roles; passing bigger sizes (elderly theme) makes every role bigger.
+export function buildTextVariants(fontSize) {
+  return {
+    pageTitle: text(fontSize["2xl"], fontWeight.bold, "textPrimary", lineHeight.tight),
+    sectionTitle: text(fontSize.xl, fontWeight.bold, "textPrimary", lineHeight.tight),
+    cardTitle: text(fontSize.lg, fontWeight.bold, "textPrimary", lineHeight.tight),
+    cardTitleSmall: text(fontSize.md, fontWeight.bold, "textPrimary", lineHeight.tight),
+    bodyLarge: text(fontSize.lg, fontWeight.regular, "textBody", lineHeight.normal),
+    body: text(fontSize.md, fontWeight.regular, "textBody", lineHeight.normal),
+    secondary: text(fontSize.sm, fontWeight.regular, "textSecondary", lineHeight.normal),
+    caption: text(fontSize.xs, fontWeight.regular, "textSecondary", lineHeight.normal),
+    // Links are single-line, so no lineHeight: on some Android phones (e.g. Samsung)
+    // a fixed lineHeight on semibold text clips the last character ("View all →").
+    link: { fontSize: fontSize.md, fontWeight: fontWeight.semibold, color: "primary" },
+    // Button labels are single-line too (same Android clipping reason).
+    button: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: "onPrimary" },
+    // Count bubbles (unread, online) and status pills (Admin, AI). Single-line too (same reason).
+    badge: { fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: "onPrimary" },
+  };
+}
+
+// Standard theme text styles.
+export const textVariants = buildTextVariants(fontSize);

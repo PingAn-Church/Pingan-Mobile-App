@@ -30,6 +30,7 @@ export const colors = {
   border: "#CCCCCC", // input fields
   borderSubtle: "#E5E7EB", // dividers between rows, panel and bar edges, card outlines
   borderTinted: "#CFE2FF", // pale blue edge: surfaceTinted elements (cover buttons), your own chat photos
+  borderSelected: "transparent", // edge of a picked row in a pick list (width: components.selectedRow.borderWidth)
   placeholder: "#EEEEEE", // image loading background
   media: "#000000", // video player background
   overlay: "rgba(0, 0, 0, 0.6)", // buttons drawn on top of photos
@@ -96,6 +97,7 @@ export const colors = {
     input: "#3E3E47", // text inputs
     placeholder: "#2E2E2E", // image loading background
     accent: "#564BEB", // buttons, active chips, links
+    link: "#564BEB", // purple used as TEXT or an icon (links, 证书/成就/目标); accent stays the button background
     onAccent: "#FFFFFF", // text and icons on `accent`
     text: "#FFFFFF",
     textSecondary: "#D4D4D4",

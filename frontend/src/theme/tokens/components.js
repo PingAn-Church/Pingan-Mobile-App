@@ -16,4 +16,10 @@ export const components = {
     codeFontSize: 22, // one-time code boxes (Reset Password, Verify)
     codeLetterSpacing: 8,
   },
+  link: {
+    underline: false, // underline links so they don't rely on colour alone
+  },
+  selectedRow: {
+    borderWidth: 0, // edge around a picked row (colour: colors.borderSelected)
+  },
 };
