@@ -4,14 +4,19 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import i18n from "../../../i18n";
+import { AppText, Heading } from "../../components/ui";
+import { makeStyles, useTheme } from "../../theme";
 import type { SpiritualGiftDefinition, SupportedLanguage } from "./spiritualGiftData";
+
+// Layout values
+const DIALOG_MAX_WIDTH = 560;
+const DIALOG_MAX_HEIGHT = "72%";
 
 interface Props {
   gift: SpiritualGiftDefinition | null;
@@ -20,24 +25,29 @@ interface Props {
 }
 
 export default function GiftExplanationModal({ gift, language, onClose }: Props) {
+  const styles = useStyles();
+  const { colors, sizes } = useTheme();
+
   return (
     <Modal visible={!!gift} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.dialog}>
           <View style={styles.header}>
-            <Text style={styles.title}>{gift?.name[language]}</Text>
+            <Heading level={2} style={styles.title}>
+              {gift?.name[language]}
+            </Heading>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={i18n.t("close")}
               style={styles.closeButton}
               onPress={onClose}
             >
-              <Ionicons name="close" size={22} color="#344054" />
+              <Ionicons name="close" size={sizes.icon.lg} color={colors.textPrimary} />
             </TouchableOpacity>
           </View>
           <ScrollView showsVerticalScrollIndicator={false}>
-            <Text style={styles.description}>{gift?.description[language]}</Text>
+            <AppText variant="body">{gift?.description[language]}</AppText>
           </ScrollView>
         </View>
       </View>
@@ -45,35 +55,34 @@ export default function GiftExplanationModal({ gift, language, onClose }: Props)
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.48)",
+    backgroundColor: t.colors.gifts.backdrop,
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: t.spacing.lg,
   },
   dialog: {
     width: "100%",
-    maxWidth: 560,
-    maxHeight: "72%",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 8,
-    padding: 18,
+    maxWidth: DIALOG_MAX_WIDTH,
+    maxHeight: DIALOG_MAX_HEIGHT,
+    backgroundColor: t.colors.surface,
+    borderRadius: t.radius.card,
+    padding: t.spacing.lg,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 12,
+    marginBottom: t.spacing.md,
   },
-  title: { flex: 1, color: "#17212B", fontSize: 20, fontWeight: "800" },
+  title: { flex: 1 },
   closeButton: {
-    width: 40,
-    height: 40,
+    width: t.sizes.minTouchTarget,
+    height: t.sizes.minTouchTarget,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: -8,
+    marginRight: -t.spacing.sm,
   },
-  description: { color: "#475467", fontSize: 15, lineHeight: 24 },
-});
+}));
