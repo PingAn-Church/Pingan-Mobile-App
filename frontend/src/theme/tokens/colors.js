@@ -75,6 +75,23 @@ export const colors = {
     clearBorder: "#F0C0C0", // pale red outline of the Clear Cache button
   },
 
+  // Spiritual gifts
+  gifts: {
+    accent: "#176B55", // spinners, buttons and links, active page dot, picked answer border, filled part of progress and score bars, score values
+    tileText: "#24483C", // gift names on the discovery tiles and results podium cards
+    tileBorder: "#D9E5DF", // pale green outline of a discovery tile or podium card
+    pageDot: "#C9D2D0", // inactive page dot under the gift grid
+    backdrop: "rgba(15, 23, 42, 0.48)", // dim behind the gift explanation and tie-break dialogs
+    barTrack: "#DDE4E1", // empty part of the assessment progress bar and the result score bars
+    optionBorder: "#C9D8D2", // outline of an answer tile
+    optionSelected: "#E7F2EE", // background of the picked answer
+    optionSelectedText: "#155B49", // label of the picked answer
+    secondaryButtonBorder: "#C9D8D2", // outline of the white Retake / Back to Home buttons
+    rankFirst: "#D5A11E", // gold rank badge on the results podium
+    rankSecond: "#8C98A4", // silver rank badge
+    rankThird: "#B97845", // bronze rank badge
+  },
+
   // Home quick-action tiles
   tiles: {
     form: "#009688",
