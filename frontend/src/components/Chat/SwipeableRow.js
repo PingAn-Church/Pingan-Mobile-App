@@ -24,6 +24,13 @@ export default function SwipeableRow({ children, actions = [], actionWidth = 72,
   widthRef.current = actions.length * actionWidth;
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled && widthRef.current > 0;
+  // The buttons exist only once the row has moved. A pressed TouchableOpacity
+  // dims to 0.2, so a plain tap, a hold or the touch-down of a scroll would
+  // otherwise flash the whole menu through the row.
+  const actionsOpacity = useMemo(
+    () => translateX.interpolate({ inputRange: [-1, 0], outputRange: [1, 0], extrapolate: "clamp" }),
+    [translateX]
+  );
 
   const settle = useCallback(
     (to) => Animated.spring(translateX, { toValue: to, friction: 8, tension: 120, useNativeDriver: false }).start(),
@@ -82,7 +89,7 @@ export default function SwipeableRow({ children, actions = [], actionWidth = 72,
 
   return (
     <View style={styles.container}>
-      <View style={[styles.actions, { width: widthRef.current }]}>
+      <Animated.View style={[styles.actions, { width: widthRef.current, opacity: actionsOpacity }]}>
         {actions.map((action) => (
           <Pressable
             key={action.key}
@@ -100,7 +107,7 @@ export default function SwipeableRow({ children, actions = [], actionWidth = 72,
             </Text>
           </Pressable>
         ))}
-      </View>
+      </Animated.View>
       <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
         {children}
       </Animated.View>
