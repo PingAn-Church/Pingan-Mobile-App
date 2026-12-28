@@ -566,10 +566,16 @@ export function ManageApplicationsPage({ navigation }) {
   const [editing, setEditing] = useState(null);
   const [draftStatus, setDraftStatus] = useState("PENDING");
   const [draftNote, setDraftNote] = useState("");
+  const [noteFocused, setNoteFocused] = useState(false);
+  const editorRef = React.useRef(null);
+  const { height } = useWindowDimensions();
+  // Android can leave the modal full height even when the keyboard covers it.
+  const compactEditor = noteFocused && Platform.OS === "android";
   const [saving, setSaving] = useState(false);
 
   const openEditor = (application) => {
     setDraftStatus(application.status || "PENDING");
+    setNoteFocused(false);
     setDraftNote(application.adminNote || "");
     setEditing(application);
   };
@@ -624,10 +630,18 @@ export function ManageApplicationsPage({ navigation }) {
         onRequestClose={closeEditor}
       >
         <KeyboardAvoidingView
-          style={styles.appModalOverlay}
+          style={[styles.appModalOverlay, compactEditor && { justifyContent: "flex-start" }]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <ScrollView style={styles.appModalDialog} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18 }}>
+          <ScrollView
+            ref={editorRef}
+            style={[styles.appModalDialog, compactEditor && { maxHeight: height / 2 }]}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ padding: 18 }}
+            onLayout={() => {
+              if (noteFocused) editorRef.current?.scrollToEnd({ animated: false });
+            }}
+          >
             <Text style={styles.appModalTitle}>{i18n.t("updateApplicationStatus")}</Text>
             <Text style={styles.appModalSubtitle} numberOfLines={2}>
               {applicationTypeLabel(editing?.applicationType)} · {editing?.contact}
@@ -659,6 +673,8 @@ export function ManageApplicationsPage({ navigation }) {
             <TextInput
               style={styles.appNoteInput}
               value={draftNote}
+              onFocus={() => setNoteFocused(true)}
+              onBlur={() => setNoteFocused(false)}
               onChangeText={setDraftNote}
               placeholder={i18n.t("applicationReplyPlaceholder")}
               multiline
