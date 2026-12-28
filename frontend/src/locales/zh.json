@@ -1,4 +1,6 @@
 {
+  "showTopicBody": "展开话题正文",
+  "earlierMessageFromPush": "通知中的较早消息",
   "allPendingGrading": "查看全部待批改答卷",
   "gradingNoLongerPending": "这份答卷已不在待批改列表中。",
   "membersAndRoles": "成员与权限",

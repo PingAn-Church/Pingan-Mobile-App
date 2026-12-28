@@ -52,6 +52,7 @@ import {
   sendMessageToDatabase,
   deleteMessageFromDatabase,
   editMessageInDatabase,
+  getChatHistory,
   getConversationMuteStatus,
   setConversationMuteStatus,
   markConversationRead,
@@ -317,10 +318,14 @@ const AndroidKeyboardListSpacer = React.memo(function AndroidKeyboardListSpacer(
 
 export default function ChatPage({ route }) {
   const conversationId = route?.params?.conversationId ?? route?.params?.id ?? null;
+  const targetId = route.params?.messageId;
+  const fromNotification = !!route.params?.notificationKey;
 
   const { user: currentUser } = useContext(UserContext);
   const {
     conversations,
+    loading: loadingConversations,
+    fetchInitialData,
     setConversations,
     setConversationMuted,
     loadOlderMessages,
@@ -414,6 +419,8 @@ export default function ChatPage({ route }) {
   // Tracks the conversation we've already positioned at its oldest unread, so the
   // one-time "open at oldest unread" jump runs once per conversation open.
   const anchorHandledRef = useRef(null);
+  const refreshedForPush = useRef(false);
+  const [targetMissing, setTargetMissing] = useState(false);
   const textInputRef = useRef(null);
   const pendingAckTimersRef = useRef(new Map());
   const sendingTextLockRef = useRef(false);
@@ -498,6 +505,14 @@ export default function ChatPage({ route }) {
     setTranslations({});
     setTranslatingId(null);
   }, [language, conversationId]);
+
+  // A notification can precede the socket event that adds a new conversation.
+  useEffect(() => {
+    if (!fromNotification || loadingConversations || refreshedForPush.current) return;
+    if (conversations.some((c) => String(c.conversationId) === String(conversationId))) return;
+    refreshedForPush.current = true;
+    fetchInitialData();
+  }, [fromNotification, loadingConversations, conversations, conversationId, fetchInitialData]);
 
   useEffect(() => {
     const conv = conversations.find((c) => Number(c.conversationId) === Number(conversationId));
@@ -1183,10 +1198,16 @@ export default function ChatPage({ route }) {
       }
 
       grouped.push(msg);
+      // A single older notification can sit outside the loaded history page.
+      // Mark the gap until normal scroll-back reaches that message.
+      if (conversation.hasMoreHistory && Number(msg.messageId) < Number(conversation.oldestCursor)) {
+        grouped.push({ type: "date", id: "gap-" + msg.messageId, date: i18n.t("earlierMessageFromPush") });
+        lastDateLabel = null;
+      }
     });
 
     return grouped.reverse();
-  }, [conversation]);
+  }, [conversation, language]);
 
   // Inverted list: onEndReached fires at the top (oldest), so auto-load older history.
   const handleLoadOlder = useCallback(async () => {
@@ -1223,13 +1244,18 @@ export default function ChatPage({ route }) {
 
   // scrollToIndex can fail if the target isn't rendered yet (long/variable-height
   // list); retry shortly after, by which point more rows have mounted.
+  const lastScrollRetry = useRef(null);
   const handleScrollToIndexFailed = useCallback((info) => {
+    if (lastScrollRetry.current === info.index) return;
+    lastScrollRetry.current = info.index;
+    flatListRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
     setTimeout(() => {
       try {
         flatListRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: false });
       } catch (_) {
         // give up silently — the user stays at the bottom (default)
       }
+      lastScrollRetry.current = null;
     }, 250);
   }, []);
 
@@ -1246,7 +1272,7 @@ export default function ChatPage({ route }) {
   // point days back. Landing on the newest message is both correct and what someone
   // three hundred messages behind actually wants.
   useEffect(() => {
-    if (!conversation || anchorHandledRef.current === conversationId) return;
+    if (targetId || !conversation || anchorHandledRef.current === conversationId) return;
     const history = conversation.chatHistory || [];
     if (!history.length) return; // wait until the first page of messages is present
     anchorHandledRef.current = conversationId; // handle once per open
@@ -1282,6 +1308,7 @@ export default function ChatPage({ route }) {
     conversation?.chatHistory,
     conversation?.conversationType,
     conversation?.unreadCount,
+    targetId,
     conversationId,
     currentUser?.id,
     messages,
@@ -1762,6 +1789,43 @@ export default function ChatPage({ route }) {
       1800
     );
   };
+
+  const hasTarget = !!targetId && messages.some((item) => String(item.messageId) === targetId);
+  useEffect(() => {
+    if (!targetId || !conversation?.historyLoaded || hasTarget || targetMissing) return;
+    if (anchorHandledRef.current === conversationId) return;
+    let active = true;
+    // The history cursor is exclusive. Read just the notified row, even if it
+    // predates the first page, and leave the normal paging cursor untouched.
+    const before = Number(targetId) + 1;
+    if (!Number.isSafeInteger(before)) return;
+    getChatHistory(conversationId, conversation.conversationType, before, 1)
+      .then((page) => {
+        if (!active) return;
+        const hit = page?.messages?.find((item) => String(item.messageId) === targetId);
+        if (!hit) {
+          setTargetMissing(true);
+          return;
+        }
+        setConversations((previous) => previous.map((chat) => {
+          if (String(chat.conversationId) !== String(conversationId)) return chat;
+          const history = chat.chatHistory || [];
+          if (history.some((item) => String(item.messageId) === targetId)) return chat;
+          return { ...chat, chatHistory: [...history, hit].sort(sortByTimeAscending) };
+        }));
+      })
+      .catch(() => { if (active) setTargetMissing(true); });
+    return () => { active = false; };
+  }, [targetId, conversationId, conversation?.historyLoaded, conversation?.conversationType, hasTarget, targetMissing, setConversations]);
+
+  useEffect(() => {
+    if (!hasTarget || anchorHandledRef.current === conversationId) return;
+    const frame = requestAnimationFrame(() => {
+      anchorHandledRef.current = conversationId;
+      scrollToMessage(targetId);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [conversationId, targetId, hasTarget, messages]);
 
   // --- group notice ------------------------------------------------------------
   const applyConversationNotice = (notice) => {
@@ -3077,6 +3141,7 @@ export default function ChatPage({ route }) {
       style={{ flex: 1 }}
       keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
     >
+      {targetMissing && !hasTarget && <Text style={styles.dateText}>{i18n.t("resourceUnavailable")}</Text>}
       {conversationType === "group" && conversation?.notice && (
         <GroupNoticeBanner
           notice={conversation.notice}
@@ -3405,6 +3470,21 @@ export default function ChatPage({ route }) {
     inputRange: [0, 1],
     outputRange: [360, 0],
   });
+
+  if (fromNotification && !conversation) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        {loadingConversations || !refreshedForPush.current ? <ActivityIndicator /> : (
+          <>
+            <Text>{i18n.t("resourceUnavailable")}</Text>
+            <TouchableOpacity onPress={() => fetchInitialData()} style={{ padding: 16 }}>
+              <Text style={{ color: "#006B63" }}>{i18n.t("retry")}</Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
