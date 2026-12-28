@@ -186,12 +186,15 @@ export function EventFormPage() {
   const editingEvent = route.params?.event || null;
   const source = route.params?.chatSource;
   const seed = editingEvent || route.params?.template || source;
+  // The event form has a 255-character description limit. A chat message
+  // can be much longer, so retain the full reference above the editable fields.
+  const originalDescription = source?.description?.slice(0, 255) || "";
   const [extracting, setExtracting] = useState(false);
   const [extracted, setExtracted] = useState(false);
 
   const [eventData, setEventData] = useState({
     title: seed?.title || "",
-    description: seed?.description || "",
+    description: source ? originalDescription : seed?.description || "",
     date: editingEvent?.date || "",
     startTime: seed?.startTime || "",
     endTime: seed?.endTime || "",
@@ -221,8 +224,9 @@ export function EventFormPage() {
         const next = { ...prev };
         for (const field of ["title", "date", "startTime", "endTime", "location", "description"]) {
           // Keep any edits the organizer made while waiting.
-          if (prev[field] && (field !== "description" || prev[field] !== source.description)) continue;
-          if (result[field]) next[field] = field.endsWith("Time") ? formatWebTimeToAMPM(result[field]) : result[field];
+          if (prev[field] && (field !== "description" || prev[field] !== originalDescription)) continue;
+          if (result[field]) next[field] = field.endsWith("Time")
+            ? formatWebTimeToAMPM(result[field]) : result[field].slice(0, 255);
         }
         return next;
       });
@@ -430,7 +434,8 @@ export function EventFormPage() {
       {source && (
         <View style={{ backgroundColor: "#E9F3FF", padding: 14, borderRadius: 14, marginBottom: 18, gap: 8 }}>
           <Text style={{ color: "#184D89", fontWeight: "700" }}>{i18n.t("chatReviewEvent")}</Text>
-          <Text numberOfLines={5} style={{ color: "#334761" }}>{source.description}</Text>
+          <Text selectable style={{ color: "#334761" }}>{source.description}</Text>
+          {source.description.length > 255 && !extracted && <Text style={{ color: "#8A410C" }}>{i18n.t("chatDescriptionLimit")}</Text>}
           {!extracted && <TouchableOpacity onPress={extractDraft} disabled={extracting || submitting}
             style={{ paddingVertical: 10, alignItems: "center", backgroundColor: "#155FBD", borderRadius: 12 }}>
             {extracting ? <ActivityIndicator color="white" /> :

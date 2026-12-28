@@ -1,4 +1,5 @@
 {
+  "chatDescriptionLimit": "Only the first 255 characters fit in the description. Review before saving.",
   "chatOptions": "Conversation menu",
   "chatToEvent": "Create event from message",
   "chatExtract": "Fill details with AI",
