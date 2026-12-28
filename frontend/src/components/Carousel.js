@@ -9,6 +9,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Linking } from "react-native";
+import i18n from "../../i18n";
+import { showAlert } from "../utils/showAlert";
 import CachedImage from "./CachedImage";
 
 const AUTO_SCROLL_INTERVAL = 4000; // Slower, more relaxed pace compared to 3000
@@ -66,6 +68,7 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL }) => {
   const startAutoScroll = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
 
+    if (slideCount < 2) return;
     timerRef.current = setInterval(() => {
       if (!slideCount || layout.width === 0) return;
 
@@ -158,9 +161,12 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL }) => {
                 >
                   <Pressable
                     disabled={!item.link}
+                    accessibilityRole={item.link ? "link" : "text"}
                     onPress={() => {
                       if (item.link) {
-                        Linking.openURL(item.link);
+                        Linking.openURL(item.link).catch(() =>
+                          showAlert(i18n.t("error"), i18n.t("linkOpenFailed"))
+                        );
                       }
                     }}
                     android_ripple={{ color: "#e5e5e5" }}
@@ -169,32 +175,33 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL }) => {
                       pressed && { opacity: 0.96 },
                     ]}
                   >
-                    {/* Shadow Wrapper — sized to this picture's own proportions */}
-                    <View style={[styles.shadowLayer, { height: imageHeightFor(item) }]}>
-                      <CachedImage
-                        uri={item.imageUrl}
-                        type="announcement"
-                        style={styles.cardImage}
-                        // The frame already matches the picture, so nothing is
-                        // letterboxed in the normal case; "contain" only matters
-                        // for the clamped extremes, where fitting beats cropping
-                        // a poster whose text runs to the edge.
-                        resizeMode="contain"
-                        onLoad={(event) => handleImageLoaded(item.imageUrl, event)}
-                      />
-                    </View>
+                    {!!item.imageUrl && (
+                      <View style={[styles.shadowLayer, { height: imageHeightFor(item) }]}>
+                        <CachedImage
+                          uri={item.imageUrl}
+                          type="announcement"
+                          style={styles.cardImage}
+                          // The frame already matches the picture, so nothing is
+                          // letterboxed in the normal case; "contain" only matters
+                          // for the clamped extremes, where fitting beats cropping
+                          // a poster whose text runs to the edge.
+                          resizeMode="contain"
+                          onLoad={(event) => handleImageLoaded(item.imageUrl, event)}
+                        />
+                      </View>
+                    )}
 
                     {/* Text Content */}
                     <View style={styles.textContainer}>
-                      <Text style={styles.kickerText}>
-                        {item.subtitle?.toUpperCase() || "FEATURED"}
-                      </Text>
                       {/* Deliberately unclamped: announcement titles are written
                           as sentences and are often longer in Chinese, so they
                           wrap onto as many lines as they need. */}
                       <Text style={styles.titleText}>
                         {item.description}
                       </Text>
+                      {!!item.link && (
+                        <Text style={styles.link}>{i18n.t("openAnnouncement")} ↗</Text>
+                      )}
                     </View>
                   </Pressable>
                 </View>
@@ -205,37 +212,39 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL }) => {
           {/* Pagination. Sits below the cards in normal flow rather than floating
               over them — with a variable card height there is no longer a fixed
               bottom strip guaranteed to be empty. */}
-          <View style={styles.paginationContainer}>
-            {data.map((_, index) => {
-              const inputRange = [
-                (index - 1) * layout.width,
-                index * layout.width,
-                (index + 1) * layout.width,
-              ];
+          {slideCount > 1 && (
+            <View style={styles.paginationContainer}>
+              {data.map((_, index) => {
+                const inputRange = [
+                  (index - 1) * layout.width,
+                  index * layout.width,
+                  (index + 1) * layout.width,
+                ];
 
-              const opacity = scrollX.interpolate({
-                inputRange,
-                outputRange: [0.3, 1, 0.3],
-                extrapolate: "clamp",
-              });
+                const opacity = scrollX.interpolate({
+                  inputRange,
+                  outputRange: [0.3, 1, 0.3],
+                  extrapolate: "clamp",
+                });
 
-              const scale = scrollX.interpolate({
-                inputRange,
-                outputRange: [0.8, 1, 0.8],
-                extrapolate: "clamp",
-              });
+                const scale = scrollX.interpolate({
+                  inputRange,
+                  outputRange: [0.8, 1, 0.8],
+                  extrapolate: "clamp",
+                });
 
-              return (
-                <Animated.View
-                  key={index}
-                  style={[
-                    styles.dot,
-                    { opacity, transform: [{ scale }] },
-                  ]}
-                />
-              );
-            })}
-          </View>
+                return (
+                  <Animated.View
+                    key={index}
+                    style={[
+                      styles.dot,
+                      { opacity, transform: [{ scale }] },
+                    ]}
+                  />
+                );
+              })}
+            </View>
+          )}
         </>
       )}
     </View>
@@ -279,13 +288,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     alignItems: 'flex-start', // Left align for Apple feel
   },
-  kickerText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#86868b",
-    marginBottom: 6,
-    letterSpacing: 0.6,
-  },
+  link: { marginTop: 10, fontSize: 15, fontWeight: "600", color: "#075ba8" },
   titleText: {
     fontSize: 26,
     fontWeight: "600",

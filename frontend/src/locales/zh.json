@@ -1,4 +1,5 @@
 {
+  "openAnnouncement": "查看公告详情",
   "quizIncomplete": "有题目未完成",
   "quizCheckAnswers": "还有 %{count} 道题未完成。可以返回第一道未完成的题目检查。",
   "reviewUnanswered": "返回检查",
