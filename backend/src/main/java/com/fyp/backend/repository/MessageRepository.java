@@ -15,6 +15,30 @@ import jakarta.persistence.LockModeType;
 
 @Repository
 public interface MessageRepository extends JpaRepository<Message, Long> {
+    // Search only the body that the member is allowed to see. LOCATE treats % and _
+    // literally, and media paths never participate in text matching.
+    @Query("""
+        select m from Message m join fetch m.sender s
+        where m.conversation.id = :chat and m.id < :before
+          and m.recalledAt is null and coalesce(m.reported, false) = false
+          and m.timestamp >= :start and m.timestamp < :end
+          and (:sender = '' or locate(:sender, lower(concat(coalesce(s.firstName,''), ' ', coalesce(s.lastName,'')))) > 0
+               or locate(:sender, lower(concat(coalesce(s.lastName,''), coalesce(s.firstName,'')))) > 0)
+          and (:term = '' or (m.type not in ('image','voice') and locate(:term, lower(m.content)) > 0))
+          and (:kind = 'all' or m.type = :kind
+               or (:kind = 'links' and m.type = 'text' and
+                    (lower(m.content) like '%http://%' or lower(m.content) like '%https://%' or lower(m.content) like '%www.%'))
+               or (:kind = 'mentions' and s.id <> :viewer and
+                    (m.mentionsEveryone = true or :viewer member of m.mentionedUserIds)))
+        order by m.id desc
+        """)
+    List<Message> searchChat(@Param("chat") Long chat, @Param("viewer") Long viewer,
+            @Param("term") String term, @Param("sender") String sender, @Param("kind") String kind,
+            @Param("start") java.sql.Timestamp start, @Param("end") java.sql.Timestamp end,
+            @Param("before") Long before, Pageable limit);
+
+    List<Message> findByConversationIdAndIdGreaterThanOrderByIdAsc(Long conversationId, Long after, Pageable pageable);
+
     boolean existsByContentContaining(String fragment);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Message m WHERE m.id = :id")
