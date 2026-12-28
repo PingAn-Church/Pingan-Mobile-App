@@ -808,32 +808,38 @@ export default function ChatPage({ route }) {
   // Drafts: whatever is in the box when the chat is left comes back with it.
   // Saved a moment after typing stops and once more on the way out — not while
   // a message is being edited, when the box holds that message instead.
-  const inputTextRef = useRef(inputText);
-  inputTextRef.current = inputText;
-  const editingRef = useRef(!!editingMessage);
-  editingRef.current = !!editingMessage;
+  const draftRef = useRef(null);
+  const draftKey = String(currentUser?.id) + "/" + conversationId;
+  const restoreDraft = (draft) => {
+    setEditingMessage(null);
+    setInputText(draft?.text || "");
+    setPendingMentions(draft?.mentions || []);
+    setMentionsEveryone(!!draft?.everyone);
+    setReplyingTo(draft?.quote || null);
+    setMentionQuery(null);
+  };
+
   useEffect(() => {
-    if (!conversationId) return undefined;
-    if (draftsLoaded) setInputText(drafts[String(conversationId)] || "");
+    if (!conversationId || !draftsLoaded) return;
+    const text = drafts[String(conversationId)] || "";
+    const stored = drafts["meta:" + conversationId];
+    const draft = { ...(stored?.text === text ? stored : {}), text };
+    draftRef.current = draft;
+    restoreDraft(draft);
     return () => {
-      if (!editingRef.current) saveDraft(conversationId, inputTextRef.current);
+      if (draftRef.current) saveDraft(conversationId, draftRef.current);
+      draftRef.current = null;
     };
-    // Restores on open only; `drafts` changing underneath must not retype the box.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId]);
+  }, [draftKey, draftsLoaded]);
+
   useEffect(() => {
-    // The stored drafts arrived after this chat opened (a cold start straight into it).
-    if (draftsLoaded && conversationId && !inputTextRef.current) {
-      const stored = drafts[String(conversationId)];
-      if (stored) setInputText(stored);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftsLoaded]);
-  useEffect(() => {
-    if (!conversationId || editingMessage) return undefined;
-    const timer = setTimeout(() => saveDraft(conversationId, inputText), 400);
+    if (!conversationId || editingMessage || !draftsLoaded) return;
+    const draft = { text: inputText, mentions: pendingMentions, everyone: mentionsEveryone,
+      quote: replyFieldsFor(replyingTo).replyTo || null };
+    draftRef.current = draft;
+    const timer = setTimeout(() => saveDraft(conversationId, draft), 400);
     return () => clearTimeout(timer);
-  }, [inputText, conversationId, editingMessage, saveDraft]);
+  }, [inputText, pendingMentions, mentionsEveryone, replyingTo, editingMessage, saveDraft, draftsLoaded, draftKey]);
 
   // A group's read watermarks, once per open; READ_WATERMARK events move them after.
   useEffect(() => {
@@ -1041,10 +1047,6 @@ export default function ChatPage({ route }) {
     setMentionQuery(null);
   }, []);
 
-  // Nothing carries over between conversations.
-  useEffect(() => {
-    clearPendingMentions();
-  }, [conversationId, clearPendingMentions]);
 
   const openDetailsPanel = useCallback(() => {
     if (!isWebDesktop) return;
@@ -1518,15 +1520,13 @@ export default function ChatPage({ route }) {
       );
       clearMessageTranslation(editedMessageId);
 
-      setEditingMessage(null);
-      setInputText("");
+      restoreDraft(draftRef.current);
       Keyboard.dismiss();
 
       try {
         await editMessageInDatabase(
           editingMessage.messageId,
           newText,
-          conversationId,
           conversationType
         );
       } catch (error) {
@@ -1737,6 +1737,8 @@ export default function ChatPage({ route }) {
   };
 
   const beginEditMessage = (message) => {
+    if (draftRef.current) saveDraft(conversationId, draftRef.current);
+    clearPendingMentions();
     setEditingMessage(message);
     setReplyingTo(null);
     setStickerPanelVisible(false);
@@ -1749,17 +1751,11 @@ export default function ChatPage({ route }) {
     if (!message || messagingBlocked) return;
     closeContextMenu();
     // Editing and replying both own the composer; starting one ends the other.
-    if (editingMessage) {
-      setEditingMessage(null);
-      setInputText("");
-    }
+    if (editingMessage) restoreDraft(draftRef.current);
     setReplyingTo(message);
     textInputRef.current?.focus();
   };
 
-  // Jumps to a quoted message when it is in the loaded window and flashes it.
-  // History pages in from the newest end, so an old original may not be here;
-  // loading "around" an arbitrary id is a later step.
   const scrollToMessage = (messageId) => {
     const index = messages.findIndex(
       (it) => it.type !== "date" && String(it.messageId) === String(messageId)
@@ -2941,14 +2937,11 @@ export default function ChatPage({ route }) {
 
       {editingMessage && (
         <View style={styles.editingBanner}>
-          <Text style={{ fontSize: webFontSize(12), color: "#666" }}>Editing message...</Text>
+          <Text style={{ fontSize: webFontSize(12), color: "#666" }}>{i18n.t("chatEditing")}</Text>
           <TouchableOpacity
-            onPress={() => {
-              setEditingMessage(null);
-              setInputText("");
-            }}
+            onPress={() => restoreDraft(draftRef.current)}
           >
-            <Text style={{ color: "red", fontSize: webFontSize(12) }}>Cancel</Text>
+            <Text style={{ color: "red", fontSize: webFontSize(12) }}>{i18n.t("cancel")}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -3062,7 +3055,7 @@ export default function ChatPage({ route }) {
             placeholderTextColor="#98989D"
             style={styles.inputField}
             multiline
-            editable={!messagingBlocked}
+            editable={!messagingBlocked && draftsLoaded}
             // The keyboard and the sticker panel take the same space; typing wins.
             onFocus={() => setStickerPanelVisible(false)}
           >

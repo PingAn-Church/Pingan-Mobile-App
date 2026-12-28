@@ -1,4 +1,5 @@
 {
+  "chatEditing": "Editing message",
   "chatUnreadLine": "New messages",
   "chatFirstUnread": "↑ First of %{count} unread",
   "chatHistorySearch": "Search messages",

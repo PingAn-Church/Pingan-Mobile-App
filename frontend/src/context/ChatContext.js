@@ -66,11 +66,12 @@ export const ChatProvider = ({ children }) => {
   // Unsent words per conversation, so leaving a chat half-typed loses nothing;
   // the list row previews them as "[Draft] …". Kept on the device, per account.
   const [drafts, setDrafts] = useState({});
-  const [draftsLoaded, setDraftsLoaded] = useState(false);
+  const [loadedKey, setLoadedKey] = useState(null);
   const draftsKey = user?.id ? `chat.drafts.${user.id}` : null;
+  const draftsLoaded = !!draftsKey && draftsKey === loadedKey;
   useEffect(() => {
     let active = true;
-    setDraftsLoaded(false);
+    setLoadedKey(null);
     setDrafts({});
     if (!draftsKey) return undefined;
     AsyncStorage.getItem(draftsKey)
@@ -79,7 +80,7 @@ export const ChatProvider = ({ children }) => {
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setDraftsLoaded(true);
+        if (active) setLoadedKey(draftsKey);
       });
     return () => {
       active = false;
@@ -89,15 +90,18 @@ export const ChatProvider = ({ children }) => {
     if (!draftsLoaded || !draftsKey) return;
     AsyncStorage.setItem(draftsKey, JSON.stringify(drafts)).catch(() => {});
   }, [drafts, draftsLoaded, draftsKey]);
-  const saveDraft = useCallback((conversationId, text) => {
+  const saveDraft = useCallback((conversationId, draft) => {
     const key = String(conversationId ?? "");
     if (!key) return;
-    const value = String(text || "");
-    setDrafts((prev) => {
-      if ((prev[key] || "") === value) return prev;
+    const value = draft.text || "";
+    // Keep the original text entry readable by clients before 1.3.2.
+    const metaKey = "meta:" + key;
+    setDrafts(prev => {
       const next = { ...prev };
       if (value.trim()) next[key] = value;
       else delete next[key];
+      if (draft.quote || (value.trim() && (draft.mentions?.length || draft.everyone))) next[metaKey] = draft;
+      else delete next[metaKey];
       return next;
     });
   }, []);
