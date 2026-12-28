@@ -52,7 +52,6 @@ import {
   sendMessageToDatabase,
   deleteMessageFromDatabase,
   editMessageInDatabase,
-  getChatHistory,
   getConversationMuteStatus,
   setConversationMuteStatus,
   markConversationRead,
@@ -95,6 +94,8 @@ import { searchUsers, getUserById, startGroupChat, startPrivateChat } from "../.
 import useDebouncedValue from "../../hooks/useDebouncedValue";
 import { setActiveConversation, clearActiveConversation } from "../../utils/activeConversation";
 import VoiceRecorder from "../../components/Chat/VoiceRecorder";
+import ChatExplorer from "../../components/Chat/ChatExplorer";
+import { chatRequest } from "../../service/chatExtras";
 import ImageViewer from "../../components/ImageViewer";
 import ComposerActionButton from "../../components/Chat/ComposerActionButton";
 import ChatActionSheet from "../../components/Chat/ChatActionSheet";
@@ -318,7 +319,7 @@ const AndroidKeyboardListSpacer = React.memo(function AndroidKeyboardListSpacer(
 
 export default function ChatPage({ route }) {
   const conversationId = route?.params?.conversationId ?? route?.params?.id ?? null;
-  const targetId = route.params?.messageId;
+  const targetId = route.params?.messageId ? String(route.params.messageId) : null;
   const fromNotification = !!route.params?.notificationKey;
 
   const { user: currentUser } = useContext(UserContext);
@@ -421,6 +422,17 @@ export default function ChatPage({ route }) {
   const anchorHandledRef = useRef(null);
   const refreshedForPush = useRef(false);
   const [targetMissing, setTargetMissing] = useState(false);
+  const [searchKind, setSearchKind] = useState(null);
+  const [windowRows, setWindowRows] = useState(null);
+  const [pendingJump, setPendingJump] = useState(null);
+  const lookup = useRef(null);
+  useEffect(() => {
+    setWindowRows(null);
+    setPendingJump(null);
+    setTargetMissing(false);
+    anchorHandledRef.current = null;
+    return () => lookup.current?.abort();
+  }, [conversationId, targetId]);
   const textInputRef = useRef(null);
   const pendingAckTimersRef = useRef(new Map());
   const sendingTextLockRef = useRef(false);
@@ -1179,7 +1191,11 @@ export default function ChatPage({ route }) {
   }, [contextMenu.x, contextMenu.y, contextMenuSize.height, contextMenuSize.width, windowHeight, windowWidth]);
 
   const messages = useMemo(() => {
-    const rawMessages = [...(conversation?.chatHistory || [])].sort(sortByTimeAscending);
+    const live = conversation?.chatHistory || [];
+    const byId = windowRows && new Map(live.map(m => [String(m.messageId), m]));
+    const rawMessages = windowRows
+      ? windowRows.map(m => byId.get(String(m.messageId)) || m)
+      : [...live].sort(sortByTimeAscending);
 
     const grouped = [];
     let lastDateLabel = null;
@@ -1198,16 +1214,10 @@ export default function ChatPage({ route }) {
       }
 
       grouped.push(msg);
-      // A single older notification can sit outside the loaded history page.
-      // Mark the gap until normal scroll-back reaches that message.
-      if (conversation.hasMoreHistory && Number(msg.messageId) < Number(conversation.oldestCursor)) {
-        grouped.push({ type: "date", id: "gap-" + msg.messageId, date: i18n.t("earlierMessageFromPush") });
-        lastDateLabel = null;
-      }
     });
 
     return grouped.reverse();
-  }, [conversation, language]);
+  }, [conversation, language, windowRows]);
 
   // Inverted list: onEndReached fires at the top (oldest), so auto-load older history.
   const handleLoadOlder = useCallback(async () => {
@@ -1237,6 +1247,9 @@ export default function ChatPage({ route }) {
   }, []);
 
   const jumpToEnd = useCallback(() => {
+    lookup.current?.abort();
+    setPendingJump(null);
+    setWindowRows(null);
     setShowJumpToEnd(false);
     // Inverted list: offset 0 is the newest message (bottom).
     flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -1510,6 +1523,7 @@ export default function ChatPage({ route }) {
   };
 
   const handleSendOrUpdate = async () => {
+    if (windowRows) jumpToEnd();
     if (messagingBlocked) return;
     if (!inputText.trim() || !currentUser?.id || !conversationId || !conversationType) return;
 
@@ -1774,7 +1788,22 @@ export default function ChatPage({ route }) {
       (it) => it.type !== "date" && String(it.messageId) === String(messageId)
     );
     if (index < 0) {
-      showAlert(i18n.t("reply"), i18n.t("replyOriginalNotLoaded"));
+      if (!messageId) return;
+      lookup.current?.abort();
+      lookup.current = new AbortController();
+      const { signal } = lookup.current;
+      chatRequest("context", { conversationId, conversationType, anchor: messageId }, "get", undefined, signal)
+        .then(rows => {
+          if (signal.aborted) return;
+          if (!rows.some(m => String(m.messageId) === String(messageId))) throw new Error();
+          setWindowRows(rows);
+          setPendingJump(String(messageId));
+        })
+        .catch(() => {
+          if (signal.aborted) return;
+          if (String(messageId) === targetId) setTargetMissing(true);
+          else showAlert(i18n.t("reply"), i18n.t("resourceUnavailable"));
+        });
       return;
     }
     try {
@@ -1792,40 +1821,20 @@ export default function ChatPage({ route }) {
 
   const hasTarget = !!targetId && messages.some((item) => String(item.messageId) === targetId);
   useEffect(() => {
-    if (!targetId || !conversation?.historyLoaded || hasTarget || targetMissing) return;
-    if (anchorHandledRef.current === conversationId) return;
-    let active = true;
-    // The history cursor is exclusive. Read just the notified row, even if it
-    // predates the first page, and leave the normal paging cursor untouched.
-    const before = Number(targetId) + 1;
-    if (!Number.isSafeInteger(before)) return;
-    getChatHistory(conversationId, conversation.conversationType, before, 1)
-      .then((page) => {
-        if (!active) return;
-        const hit = page?.messages?.find((item) => String(item.messageId) === targetId);
-        if (!hit) {
-          setTargetMissing(true);
-          return;
-        }
-        setConversations((previous) => previous.map((chat) => {
-          if (String(chat.conversationId) !== String(conversationId)) return chat;
-          const history = chat.chatHistory || [];
-          if (history.some((item) => String(item.messageId) === targetId)) return chat;
-          return { ...chat, chatHistory: [...history, hit].sort(sortByTimeAscending) };
-        }));
-      })
-      .catch(() => { if (active) setTargetMissing(true); });
-    return () => { active = false; };
-  }, [targetId, conversationId, conversation?.historyLoaded, conversation?.conversationType, hasTarget, targetMissing, setConversations]);
+    if (!targetId || !conversation?.historyLoaded || !conversationType ||
+        String(conversation.conversationId) !== String(conversationId) || anchorHandledRef.current === conversationId) return;
+    anchorHandledRef.current = conversationId;
+    setPendingJump(targetId);
+  }, [conversationId, targetId, conversation, conversationType]);
 
   useEffect(() => {
-    if (!hasTarget || anchorHandledRef.current === conversationId) return;
+    if (!pendingJump) return;
     const frame = requestAnimationFrame(() => {
-      anchorHandledRef.current = conversationId;
-      scrollToMessage(targetId);
+      setPendingJump(null);
+      scrollToMessage(pendingJump);
     });
     return () => cancelAnimationFrame(frame);
-  }, [conversationId, targetId, hasTarget, messages]);
+  }, [pendingJump, messages]);
 
   // --- group notice ------------------------------------------------------------
   const applyConversationNotice = (notice) => {
@@ -3141,6 +3150,13 @@ export default function ChatPage({ route }) {
       style={{ flex: 1 }}
       keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
     >
+      {windowRows && (
+        <Pressable onPress={jumpToEnd} style={{ padding: 12, backgroundColor: "#DBEAFE" }}>
+          <Text style={{ textAlign: "center", fontWeight: "600", color: "#154891" }}>
+            {i18n.t("chatContext")} · {i18n.t("chatLatest")} ↓
+          </Text>
+        </Pressable>
+      )}
       {targetMissing && !hasTarget && <Text style={styles.dateText}>{i18n.t("resourceUnavailable")}</Text>}
       {conversationType === "group" && conversation?.notice && (
         <GroupNoticeBanner
@@ -3163,7 +3179,7 @@ export default function ChatPage({ route }) {
         onScroll={handleListScroll}
         scrollEventThrottle={16}
         onScrollToIndexFailed={handleScrollToIndexFailed}
-        onEndReached={handleLoadOlder}
+        onEndReached={windowRows ? undefined : handleLoadOlder}
         onEndReachedThreshold={0.2}
         // In an inverted FlatList the header renders at the visual bottom, so
         // this spacer lifts the newest messages by the same distance as the composer.
@@ -3873,6 +3889,15 @@ export default function ChatPage({ route }) {
         <View style={styles.menuOverlay} pointerEvents="box-none">
           <Pressable style={styles.menuBackdrop} onPress={() => setShowHeaderMenu(false)} />
           <View style={[styles.headerMenu, { top: headerMenuTop ?? (headerHeight || 56) + 4 }]}>
+            <TouchableOpacity style={styles.contextMenuItem} onPress={() => {
+              setShowHeaderMenu(false);
+              setSearchKind("all");
+            }}>
+              <View style={styles.headerMenuItemRow}>
+                <Ionicons name="search-outline" size={18} color="#111827" />
+                <Text style={styles.headerMenuItemText}>{i18n.t("chatHistorySearch")}</Text>
+              </View>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.contextMenuItem} onPress={toggleMuteNotifications}>
               <View style={styles.headerMenuItemRow}>
                 <Ionicons
@@ -3888,6 +3913,9 @@ export default function ChatPage({ route }) {
           </View>
         </View>
       </Modal>
+      {searchKind && <ChatExplorer initialKind={searchKind} conversationId={conversationId}
+        conversationType={conversationType} language={language} resolveUri={resolveImageUrl}
+        onClose={() => setSearchKind(null)} onJump={scrollToMessage} />}
     </SafeAreaView>
   );
 }
