@@ -117,6 +117,7 @@ export default function MessageBubble({
   onLongPress,
   onOpenProfile,
   onMention,
+  memberLabel,
   onOpenEvent,
   onReply,
   onQuotePress,
@@ -560,10 +561,15 @@ export default function MessageBubble({
               </View>
             </View>
           ) : (
-            <TouchableOpacity onPress={() => onOpenProfile?.(item.senderId)}>
+            <TouchableOpacity style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", alignItems: "center" }}
+              onPress={() => onOpenProfile?.(item.senderId)}>
               <Text style={styles.groupSenderName} numberOfLines={1}>
                 {senderName}
               </Text>
+              {!!memberLabel && (
+                <Text numberOfLines={1} style={{ color: "#166357", backgroundColor: "#D5F0E8",
+                  borderRadius: 7, paddingHorizontal: 6, paddingVertical: 2, fontSize: 12, fontWeight: "600" }}>{memberLabel}</Text>
+              )}
             </TouchableOpacity>
           ))}
         {bubble}

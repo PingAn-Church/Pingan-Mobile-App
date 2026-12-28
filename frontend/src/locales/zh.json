@@ -1,4 +1,8 @@
 {
+  "chatMemberLabel": "身份标签",
+  "chatLabelHelp": "仅本群可见，留空可清除。标签不改变权限。",
+  "chatLabelExample": "例如：班代表、活动负责人",
+  "chatLabelFailed": "标签保存失败，请重试。",
   "chatShared": "共享资源",
   "chatGroupSettings": "群设置",
   "chatPeople": "群成员",

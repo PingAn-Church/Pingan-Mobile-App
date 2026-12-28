@@ -1,3 +1,5 @@
+import { LabelEditor, useMemberLabels } from "../../components/Chat/MemberLabels";
+import { chatRequest } from "../../service/chatExtras";
 import ChatExplorer, { resources } from "../../components/Chat/ChatExplorer";
 import { Ionicons } from "@expo/vector-icons";
 import { showAlert } from "../../utils/showAlert";
@@ -45,7 +47,7 @@ import { groupDisplayName } from "../../utils/conversationDisplay";
 import { LanguageContext } from "../../context/LanguageContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const DetailedGroupChatPage = ({ route, onJump }) => {
+const DetailedGroupChatPage = ({ route, onJump, onLabelsChanged }) => {
   const { conversationId } = route.params; // We're still using conversationId passed via route
   const { conversations, setConversations } = useContext(ChatContext); // Access conversations from ChatContext
   const { language } = useContext(LanguageContext);
@@ -57,6 +59,8 @@ const DetailedGroupChatPage = ({ route, onJump }) => {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [kind, setKind] = useState(null);
+  const [labels, setLabels] = useMemberLabels(conversationId);
+  const [editing, setEditing] = useState(null);
   const [tools, showTools] = useState(false);
   const [adminsOnly, filterAdmins] = useState(false);
   const [memberName, filterMembers] = useState("");
@@ -586,9 +590,16 @@ const DetailedGroupChatPage = ({ route, onJump }) => {
                 />
                 <View style={styles.textContainer}>
                   <Text style={styles.name}>{name}{self && i18n.t("you")}</Text>
+                  {!!labels[item.id] && <Text style={styles.actionText}>{labels[item.id]}</Text>}
                   {admin && <Text style={styles.adminBadge}>{i18n.t("admin")}</Text>}
                 </View>
               </TouchableOpacity>
+              {isAdmin && item.id !== conversation.assistantId && (
+                <TouchableOpacity style={[styles.action, { alignSelf: "flex-start", marginTop: 6 }]}
+                  onPress={() => setEditing({ id: item.id, name })}>
+                  <Text style={styles.actionText}>{i18n.t("chatMemberLabel")}</Text>
+                </TouchableOpacity>
+              )}
               {canManage && (
                 <View style={styles.actions}>
                   {item.id !== conversation.assistantId && (
@@ -671,6 +682,12 @@ const DetailedGroupChatPage = ({ route, onJump }) => {
             : null
         }
       />
+      {editing && <LabelEditor member={editing.name} initial={labels[editing.id]} onClose={() => setEditing(null)}
+        onSave={async label => {
+          const updated = await chatRequest("groups/" + conversationId + "/labels/" + editing.id, {}, "put", { label });
+          setLabels(updated);
+          onLabelsChanged?.(updated);
+        }} />}
       {kind && <ChatExplorer conversationId={conversationId} conversationType="group" language={language}
         initialKind={kind} resolveUri={resolveUri} onClose={() => setKind(null)}
         onJump={onJump || (messageId => navigation.push("Chat", { conversationId, messageId }))} />}

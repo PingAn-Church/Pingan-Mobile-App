@@ -1,4 +1,8 @@
 {
+  "chatMemberLabel": "Member label",
+  "chatLabelHelp": "Visible to this group. Leave blank to remove. Labels do not grant permissions.",
+  "chatLabelExample": "e.g. Class representative",
+  "chatLabelFailed": "Couldn't save this label. Please retry.",
   "chatShared": "Shared resources",
   "chatGroupSettings": "Group settings",
   "chatPeople": "Members",

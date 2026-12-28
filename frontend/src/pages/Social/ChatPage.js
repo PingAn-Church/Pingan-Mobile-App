@@ -94,6 +94,7 @@ import useDebouncedValue from "../../hooks/useDebouncedValue";
 import { setActiveConversation, clearActiveConversation } from "../../utils/activeConversation";
 import VoiceRecorder from "../../components/Chat/VoiceRecorder";
 import useChatReading from "../../components/Chat/useChatReading";
+import { useMemberLabels } from "../../components/Chat/MemberLabels";
 import ChatExplorer from "../../components/Chat/ChatExplorer";
 import { chatRequest } from "../../service/chatExtras";
 import { albumRows, containsMessage, readablePhoto } from "../../utils/chatAlbums";
@@ -777,6 +778,7 @@ export default function ChatPage({ route }) {
     (conversation?.adminIds || []).some((id) => String(id) === String(currentUser?.id));
   // The same standing decides who may pin the group notice.
   const isGroupAdmin = canMentionEveryone;
+  const [memberLabels, setMemberLabels] = useMemberLabels(conversationType === "group" ? conversationId : null);
   // Set from the "+" panel: the next text sent is pinned as the group notice.
   const [noticeMode, setNoticeMode] = useState(false);
 
@@ -3210,6 +3212,7 @@ export default function ChatPage({ route }) {
             <MessageBubble
               item={item}
               previous={messages[index + 1]}
+              memberLabel={memberLabels[item.senderId]}
               nextVoiceId={messages[index - 1]?.type === "voice" && !messages[index - 1].reported &&
                 !messages[index - 1].recalled ? messages[index - 1].messageId : null}
               currentUserId={currentUser?.id}
@@ -3864,6 +3867,7 @@ export default function ChatPage({ route }) {
                 {conversationType === "group" ? (
                   <DetailedGroupChatPage
                     onJump={id => { closeDetailsPanel(); scrollToMessage(id); }}
+                    onLabelsChanged={setMemberLabels}
                     key={`web-group-${conversationId}`}
                     route={{
                       params: {
