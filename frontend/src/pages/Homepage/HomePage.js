@@ -341,6 +341,7 @@ export default function HomePage() {
                             eventId: event.id,
                           })
                         }
+                        accessibilityRole="button"
                       >
                         <Card elevated style={styles.eventBox}>
                           <AppText

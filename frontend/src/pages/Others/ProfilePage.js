@@ -529,6 +529,7 @@ export default function ProfilePage() {
           disabled={deletingAccount}
           accessibilityRole="button"
           accessibilityLabel={i18n.t("deleteOwnAccount")}
+          accessibilityState={{ disabled: deletingAccount, busy: deletingAccount }}
         >
           {deletingAccount ? (
             <ActivityIndicator color={colors.danger} />

@@ -64,7 +64,7 @@ import StorageSettingsPage from "./src/pages/Others/StorageSettingsPage";
 import { init as initMediaCache } from "./src/service/MediaCacheService";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { LanguageProvider } from "./src/context/LanguageContext";
-import { ThemeProvider } from "./src/theme";
+import { ThemeProvider, useTheme } from "./src/theme";
 import { LanguageContext } from "./src/context/LanguageContext";
 import "./i18n";
 import i18n from "./i18n";
@@ -152,6 +152,7 @@ function HomeTabsNavigator() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const sidebar = width >= 768 && width > height;
+  const t = useTheme();
 
   // react-navigation hides the badge entirely when this is undefined.
   const tabBadge = (count) =>
@@ -184,13 +185,13 @@ function HomeTabsNavigator() {
 
           return <Ionicons name={iconName} size={size} color={color} />;
         },
-        tabBarActiveTintColor: "blue",
-        tabBarInactiveTintColor: "gray",
+        tabBarActiveTintColor: t.colors.navActive,
+        tabBarInactiveTintColor: t.colors.navInactive,
         tabBarStyle: sidebar
           ? {
-              backgroundColor: "#fff",
+              backgroundColor: t.colors.surface,
               borderRightWidth: 0.5,
-              borderRightColor: "#ccc",
+              borderRightColor: t.colors.border,
               minWidth: 200,
             }
           : {
@@ -201,17 +202,17 @@ function HomeTabsNavigator() {
               height: 60 + insets.bottom,
               paddingBottom: insets.bottom,
               paddingTop: 10,
-              backgroundColor: "#fff", // Consistent background
-              borderTopWidth: 0.5,   // Optional: subtle separator
-              borderTopColor: "#ccc",
+              backgroundColor: t.colors.surface,
+              borderTopWidth: 0.5, // thin separator above the bar
+              borderTopColor: t.colors.border,
             },
 
         tabBarLabel: ({ focused }) => (
           <Text
             style={{
-              fontSize: 14, // Adjust label font size
-              fontWeight: focused ? "bold" : "normal", // Bold label for active tab
-              color: focused ? "blue" : "gray", // Change color based on active/inactive state
+              fontSize: t.typography.fontSize.sm,
+              fontWeight: focused ? t.typography.fontWeight.bold : t.typography.fontWeight.regular,
+              color: focused ? t.colors.navActive : t.colors.navInactive,
             }}
           >
             {i18n.t(route.name)}

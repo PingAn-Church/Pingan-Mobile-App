@@ -63,7 +63,6 @@ import {
   FlatList,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -77,6 +76,19 @@ import useUserSearch from "../../hooks/useUserSearch";
 import i18n from "../../../i18n";
 import { formatName } from "../../utils/formatName";
 import { LanguageContext } from "../../context/LanguageContext";
+import { makeStyles, useTheme } from "../../theme";
+
+// Sizes that are this modal's own, not steps on the shared scales.
+const GAP = 10; // header padding, search box margins
+const HEADER_BUTTON_PADDING_VERTICAL = 5;
+const SEARCH_RADIUS = 8;
+const ROW_PADDING_VERTICAL = 15;
+const EMPTY_FONT_SIZE = 15;
+const BADGE_RADIUS = 6;
+const BADGE_PADDING_HORIZONTAL = 5;
+const BADGE_PADDING_VERTICAL = 1;
+const BADGE_FONT_SIZE = 10; // the small "AI" tag beside the assistant's name
+const HINT_GAP = 2; // name to the assistant hint below it
 
 const AddParticipantsModal = ({
   visible,
@@ -86,6 +98,8 @@ const AddParticipantsModal = ({
   setParticipantDetails,
   assistant,
 }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [selectedUsers, setSelectedUsers] = useState([]);
   const { language } = useContext(LanguageContext);
   const { query, setQuery, results, loading, loadingMore, hasMore, loadMore } =
@@ -306,11 +320,13 @@ const AddParticipantsModal = ({
       <SafeAreaView style={styles.modalContainer}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose}>
+          <TouchableOpacity onPress={onClose} accessibilityRole="button">
             <Text style={styles.headerButton}>{i18n.t("cancel")}</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>{i18n.t("addParticipants")}</Text>
-          <TouchableOpacity onPress={handleAddParticipants}>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            {i18n.t("addParticipants")}
+          </Text>
+          <TouchableOpacity onPress={handleAddParticipants} accessibilityRole="button">
             <Text style={[styles.headerButton, styles.doneButton]}>
               {i18n.t("done")}
             </Text>
@@ -321,7 +337,7 @@ const AddParticipantsModal = ({
         <TextInput
           style={styles.searchBar}
           placeholder={i18n.t("searchUsers")}
-          placeholderTextColor="#999"
+          placeholderTextColor={colors.participantPicker.placeholder}
           value={query}
           onChangeText={setQuery}
           autoCapitalize="none"
@@ -336,6 +352,8 @@ const AddParticipantsModal = ({
             return (
               <TouchableOpacity
                 style={[styles.userItem, isSelected && styles.selectedUser]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
                 onPress={() =>
                   setSelectedUsers((prev) =>
                     isSelected
@@ -367,7 +385,7 @@ const AddParticipantsModal = ({
           }
           ListFooterComponent={
             loadingMore ? (
-              <ActivityIndicator color="#007aff" style={{ marginVertical: 16 }} />
+              <ActivityIndicator color={colors.primary} style={styles.loadingMore} />
             ) : null
           }
           onEndReached={loadMore}
@@ -382,85 +400,89 @@ const AddParticipantsModal = ({
 
 export default AddParticipantsModal;
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   modalContainer: {
     flex: 1,
-    backgroundColor: "#fff",
-    padding: 20,
+    backgroundColor: t.colors.background,
+    padding: t.spacing.lg,
     // React Native's SafeAreaView only insets on iOS — on Android it renders as a
     // plain View, so Cancel and Done sat underneath the status bar. Measure it
     // instead. (react-native-safe-area-context is installed but unused, and its
     // hook would need a SafeAreaProvider added at the app root, which would move
     // layout on every screen for the sake of one modal.)
-    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight || 0) + 20 : 20,
+    paddingTop:
+      Platform.OS === "android" ? (StatusBar.currentHeight || 0) + t.spacing.lg : t.spacing.lg,
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    marginBottom: 10,
+    paddingVertical: GAP,
+    paddingHorizontal: GAP,
+    marginBottom: GAP,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: t.typography.fontSize.lg,
+    fontWeight: t.typography.fontWeight.bold,
   },
   headerButton: {
-    fontSize: 16,
-    color: "#007aff",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    fontSize: t.typography.fontSize.md,
+    color: t.colors.primary,
+    paddingHorizontal: GAP,
+    paddingVertical: HEADER_BUTTON_PADDING_VERTICAL,
   },
   doneButton: {
-    fontWeight: "600",
+    fontWeight: t.typography.fontWeight.semibold,
   },
   searchBar: {
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 10,
-    marginHorizontal: 10,
+    borderWidth: t.components.input.borderWidth,
+    borderColor: t.colors.participantPicker.divider,
+    borderRadius: SEARCH_RADIUS,
+    padding: t.components.input.padding,
+    marginBottom: GAP,
+    marginHorizontal: GAP,
   },
   userItem: {
-    paddingVertical: 15,
-    paddingHorizontal: 20,
+    paddingVertical: ROW_PADDING_VERTICAL,
+    paddingHorizontal: t.spacing.lg,
     borderBottomWidth: 1,
-    borderBottomColor: "#ddd",
+    borderBottomColor: t.colors.participantPicker.divider,
   },
   selectedUser: {
-    backgroundColor: "#D0E7FF",
+    backgroundColor: t.colors.participantPicker.selected,
   },
   userText: {
-    fontSize: 16,
+    fontSize: t.typography.fontSize.md,
   },
   userRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: t.spacing.sm,
   },
   assistantBadge: {
-    backgroundColor: "#E7E3FF",
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    backgroundColor: t.colors.chat.assistantBadge,
+    borderRadius: BADGE_RADIUS,
+    paddingHorizontal: BADGE_PADDING_HORIZONTAL,
+    paddingVertical: BADGE_PADDING_VERTICAL,
   },
   assistantBadgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#5B4BD6",
+    fontSize: BADGE_FONT_SIZE,
+    fontWeight: t.typography.fontWeight.bold,
+    color: t.colors.chat.assistantBadgeText,
     letterSpacing: 0.4,
   },
   assistantHint: {
-    fontSize: 12,
-    color: "#8E8E93",
-    marginTop: 2,
+    fontSize: t.typography.fontSize.xs,
+    color: t.colors.participantPicker.hint,
+    marginTop: HINT_GAP,
   },
   emptyText: {
     textAlign: "center",
-    color: "#9ca3af",
-    marginTop: 24,
-    fontSize: 15,
+    color: t.colors.participantPicker.empty,
+    marginTop: t.spacing.xl,
+    fontSize: EMPTY_FONT_SIZE,
   },
-});
+  loadingMore: {
+    marginVertical: t.spacing.base,
+  },
+}));

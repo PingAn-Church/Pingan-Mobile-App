@@ -1,11 +1,28 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { View, TouchableOpacity, Text, StyleSheet, ActivityIndicator } from "react-native";
+import { View, TouchableOpacity, Text, ActivityIndicator } from "react-native";
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from "expo-audio";
 import { Ionicons } from "@expo/vector-icons";
 import { getConversationDownloadUrl } from "../../service/OSSService";
 import { getLocalUri as getCachedMedia } from "../../service/MediaCacheService";
+import i18n from "../../../i18n";
+import { makeStyles, useTheme } from "../../theme";
+
+// Sizes that are this player's own, not steps on the shared scales.
+const PLAY_BUTTON_SIZE = 36;
+const PLAY_ICON_SIZE = 17;
+const WAVE_BAR_WIDTH = 3;
+const TIME_DOT_SIZE = 3; // dot between the current and total time
+const TIME_FONT_SIZE = 11; // smaller than the caption size so the times fit under the waveform
+const CARD_RADIUS = 16;
+const CARD_PADDING_VERTICAL = 2;
+const PLAY_BUTTON_GAP = 10; // between the play button and the waveform
+const TIME_GAP = 6; // above the time row, and either side of its dot
+const WAVE_PADDING_HORIZONTAL = 7;
+const WAVE_PADDING_VERTICAL = 6;
 
 const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [resolvedAudioUrl, setResolvedAudioUrl] = useState(null);
   const waveformBars = useMemo(() => [4, 8, 12, 16, 10, 6, 9, 14, 18, 13, 8, 5, 10, 15, 12, 7], []);
 
@@ -95,26 +112,28 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
   const activeBars = Math.floor(progressRatio * waveformBars.length);
   const displayDuration = formatTime(totalSeconds);
   const displayPosition = formatTime(positionSeconds);
+  // Your own voice messages sit on a blue bubble, everyone else's on grey.
+  const voice = colors.chat.voice;
   const palette = isMe
     ? {
-        playButtonBg: "#FFFFFF",
-        playIcon: "#0A84FF",
-        waveRowBg: "rgba(255, 255, 255, 0.22)",
-        waveActive: "#FFFFFF",
-        waveInactive: "rgba(255, 255, 255, 0.5)",
-        currentTime: "#FFFFFF",
-        divider: "rgba(255, 255, 255, 0.58)",
-        totalTime: "rgba(255, 255, 255, 0.82)",
+        playButtonBg: colors.onPrimary,
+        playIcon: voice.accent,
+        waveRowBg: voice.waveRowSent,
+        waveActive: colors.onPrimary,
+        waveInactive: voice.waveInactiveSent,
+        currentTime: colors.onPrimary,
+        divider: voice.dividerSent,
+        totalTime: colors.chat.timestampSent,
       }
     : {
-        playButtonBg: "#0A84FF",
-        playIcon: "#FFFFFF",
-        waveRowBg: "rgba(15, 23, 42, 0.06)",
-        waveActive: "#0A84FF",
-        waveInactive: "rgba(15, 23, 42, 0.2)",
-        currentTime: "#0A84FF",
-        divider: "rgba(15, 23, 42, 0.25)",
-        totalTime: "rgba(15, 23, 42, 0.56)",
+        playButtonBg: voice.accent,
+        playIcon: colors.onPrimary,
+        waveRowBg: voice.waveRow,
+        waveActive: voice.accent,
+        waveInactive: voice.waveInactive,
+        currentTime: voice.accent,
+        divider: voice.divider,
+        totalTime: voice.totalTime,
       };
 
   return (
@@ -124,11 +143,14 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
         disabled={isLoading}
         style={[styles.playButton, { backgroundColor: palette.playButtonBg }]}
         activeOpacity={0.86}
+        accessibilityRole="button"
+        accessibilityLabel={i18n.t(isPlaying ? "pauseVoiceMessage" : "playVoiceMessage")}
+        accessibilityState={{ disabled: isLoading, busy: isLoading }}
       >
         {isLoading ? (
           <ActivityIndicator size="small" color={palette.playIcon} />
         ) : (
-          <Ionicons name={isPlaying ? "pause" : "play"} size={17} color={palette.playIcon} />
+          <Ionicons name={isPlaying ? "pause" : "play"} size={PLAY_ICON_SIZE} color={palette.playIcon} />
         )}
       </TouchableOpacity>
 
@@ -155,23 +177,23 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   container: {
     flexDirection: "row",
     alignItems: "center",
     width: "100%",
-    borderRadius: 16,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
+    borderRadius: CARD_RADIUS,
+    paddingHorizontal: t.spacing.xs,
+    paddingVertical: CARD_PADDING_VERTICAL,
   },
   playButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    marginRight: 10,
+    width: PLAY_BUTTON_SIZE,
+    height: PLAY_BUTTON_SIZE,
+    borderRadius: PLAY_BUTTON_SIZE / 2,
+    marginRight: PLAY_BUTTON_GAP,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#0A84FF",
+    shadowColor: t.colors.chat.voice.accent,
     shadowOpacity: 0.2,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
@@ -185,36 +207,36 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderRadius: 12,
-    paddingHorizontal: 7,
-    paddingVertical: 6,
+    borderRadius: t.radius.card,
+    paddingHorizontal: WAVE_PADDING_HORIZONTAL,
+    paddingVertical: WAVE_PADDING_VERTICAL,
   },
   waveBar: {
-    width: 3,
-    borderRadius: 999,
+    width: WAVE_BAR_WIDTH,
+    borderRadius: t.radius.full,
   },
   timeRow: {
-    marginTop: 6,
+    marginTop: TIME_GAP,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
   },
   currentTimeText: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: TIME_FONT_SIZE,
+    fontWeight: t.typography.fontWeight.bold,
     letterSpacing: 0.2,
   },
   timeDividerDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    marginHorizontal: 6,
+    width: TIME_DOT_SIZE,
+    height: TIME_DOT_SIZE,
+    borderRadius: t.radius.full,
+    marginHorizontal: TIME_GAP,
   },
   totalTimeText: {
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: TIME_FONT_SIZE,
+    fontWeight: t.typography.fontWeight.semibold,
     letterSpacing: 0.15,
   },
-});
+}));
 
 export default VoicePlayer;

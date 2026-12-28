@@ -5,7 +5,6 @@ import {
   View,
   TouchableOpacity,
   Text,
-  StyleSheet,
   Alert,
   Modal,
   Platform,
@@ -19,18 +18,50 @@ import {
   RecordingPresets,
 } from "expo-audio";
 import { Ionicons } from "@expo/vector-icons";
+import i18n from "../../../i18n";
+import { makeStyles, useTheme } from "../../theme";
 
 // Hard ceiling on a single voice message. Reaching it stops the recording and
 // drops into the normal preview, so the clip is kept rather than lost — and a
 // recording whose press is never released still ends on its own.
 const MAX_RECORDING_SECONDS = 180;
 
+// Sizes that are this recorder's own, not steps on the shared scales.
+const DEFAULT_BUTTON_SIZE = 46;
+const MIN_BUTTON_SIZE = 40;
+const PULSE_GROWTH = 18; // the red ring is this much wider than the mic button
+const BADGE_GAP = 8; // "Recording" badge sits this far above the mic button
+const RECORD_DOT_SIZE = 8;
+const PREVIEW_MAX_WIDTH = 342;
+const PREVIEW_PADDING = 14;
+const PREVIEW_RADIUS = 20;
+const PLAYBACK_RADIUS = 14;
+const PLAYBACK_PADDING = 9;
+const PLAY_BUTTON_SIZE = 32;
+const PLAY_ICON_SIZE = 22;
+const ACTION_ICON_SIZE = 14;
+const ACTION_HEIGHT = 40;
+const SMALL_GAP = 5; // between Cancel and Send, and icon to label
+const WAVE_BAR_WIDTH = 3;
+const DURATION_WIDTH = 40;
+const BADGE_MIN_WIDTH = 168;
+const BADGE_PADDING_HORIZONTAL = 11;
+const TEXT_SMALL = 11; // duration and hint under the preview
+const TEXT_ACTION = 13; // Cancel / Send labels
+const TEXT_TITLE = 15; // "Voice Message"
+const TITLE_GAP = 10; // title to playback row, playback row to buttons
+const OVERLAY_PADDING = 18;
+
 const VoiceRecorder = ({
   onRecordingComplete,
-  iconSize = 24,
-  iconColor = "#007AFF",
-  buttonSize = 46,
+  iconSize,
+  iconColor,
+  buttonSize = DEFAULT_BUTTON_SIZE,
 }) => {
+  const styles = useStyles();
+  const { colors, sizes } = useTheme();
+  iconSize = iconSize ?? sizes.icon.lg;
+  iconColor = iconColor ?? colors.primary;
   const [isRecording, setIsRecording] = useState(false);
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
@@ -45,7 +76,7 @@ const VoiceRecorder = ({
   const isRecordingRef = useRef(false);
   const pressActiveRef = useRef(false);
   const elapsedRef = useRef(0);
-  const controlSize = Math.max(40, buttonSize);
+  const controlSize = Math.max(MIN_BUTTON_SIZE, buttonSize);
 
   // expo-audio's recorder and player are hooks, so they replace the imperative
   // recordingRef/soundRef pair. Both release themselves on unmount, and the
@@ -272,11 +303,11 @@ const VoiceRecorder = ({
             style={[
               styles.recordingPulse,
               {
-                width: controlSize + 18,
-                height: controlSize + 18,
-                borderRadius: (controlSize + 18) / 2,
-                top: -9,
-                left: -9,
+                width: controlSize + PULSE_GROWTH,
+                height: controlSize + PULSE_GROWTH,
+                borderRadius: (controlSize + PULSE_GROWTH) / 2,
+                top: -PULSE_GROWTH / 2,
+                left: -PULSE_GROWTH / 2,
               },
             ]}
           />
@@ -288,7 +319,7 @@ const VoiceRecorder = ({
               styles.recordingBadge,
               {
                 right: 0,
-                bottom: controlSize + 8,
+                bottom: controlSize + BADGE_GAP,
               },
             ]}
           >
@@ -302,7 +333,9 @@ const VoiceRecorder = ({
         <TouchableOpacity
           onPressIn={startRecording}
           onPressOut={stopRecording}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          hitSlop={{ top: BADGE_GAP, bottom: BADGE_GAP, left: BADGE_GAP, right: BADGE_GAP }}
+          accessibilityRole="button"
+          accessibilityLabel={i18n.t("holdToRecordVoice")}
           style={[
             styles.iconButton,
             {
@@ -317,7 +350,7 @@ const VoiceRecorder = ({
           <Ionicons
             name="mic"
             size={isRecording ? iconSize + 4 : iconSize}
-            color={isRecording ? "#FFFFFF" : iconColor}
+            color={isRecording ? colors.onPrimary : iconColor}
           />
         </TouchableOpacity>
       </View>
@@ -328,8 +361,18 @@ const VoiceRecorder = ({
             <Text style={styles.previewTitle}>Voice Message</Text>
 
             <View style={styles.playbackRow}>
-              <TouchableOpacity onPress={togglePlayback} style={styles.playButton} activeOpacity={0.85}>
-                <Ionicons name={isPlaying ? "pause" : "play"} size={22} color="#0B5FFF" />
+              <TouchableOpacity
+                onPress={togglePlayback}
+                style={styles.playButton}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={i18n.t(isPlaying ? "pauseVoiceMessage" : "playVoiceMessage")}
+              >
+                <Ionicons
+                  name={isPlaying ? "pause" : "play"}
+                  size={PLAY_ICON_SIZE}
+                  color={colors.chat.recorder.playIcon}
+                />
               </TouchableOpacity>
 
               <View style={styles.waveContainer}>
@@ -353,8 +396,12 @@ const VoiceRecorder = ({
             </View>
 
             <View style={styles.actionsRow}>
-              <TouchableOpacity style={[styles.actionButton, styles.cancelButton]} onPress={handleCancel}>
-                <Ionicons name="close" size={14} color="#1F2937" />
+              <TouchableOpacity
+                style={[styles.actionButton, styles.cancelButton]}
+                onPress={handleCancel}
+                accessibilityRole="button"
+              >
+                <Ionicons name="close" size={ACTION_ICON_SIZE} color={colors.chat.recorder.cancelText} />
                 <Text style={[styles.actionText, styles.cancelText]}>Cancel</Text>
               </TouchableOpacity>
 
@@ -362,8 +409,10 @@ const VoiceRecorder = ({
                 style={[styles.actionButton, styles.sendButton, isSending ? styles.sendButtonDisabled : null]}
                 onPress={handleSend}
                 disabled={isSending}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isSending, busy: isSending }}
               >
-                <Ionicons name="arrow-up" size={14} color="#FFFFFF" />
+                <Ionicons name="arrow-up" size={ACTION_ICON_SIZE} color={colors.onPrimary} />
                 <Text style={[styles.actionText, styles.sendText]}>Send</Text>
               </TouchableOpacity>
             </View>
@@ -378,180 +427,183 @@ const VoiceRecorder = ({
   );
 };
 
-const styles = StyleSheet.create({
-  triggerWrap: {
-    position: "relative",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  recordingPulse: {
-    position: "absolute",
-    backgroundColor: "rgba(255, 59, 48, 0.16)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 59, 48, 0.45)",
-  },
-  iconButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#D7D9E0",
-    borderWidth: 1,
-    borderColor: "#C5C8D1",
-  },
-  iconButtonRecording: {
-    backgroundColor: "#FF3B30",
-    borderColor: "#FF3B30",
-    shadowColor: "#FF3B30",
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  recordingBadge: {
-    position: "absolute",
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-    // Wide enough for "Recording 0:00 / 3:00" so the badge does not resize as
-    // the counter ticks past each digit boundary.
-    minWidth: 168,
-    backgroundColor: "rgba(28, 28, 30, 0.92)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-    zIndex: 8,
-  },
-  recordDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#FF453A",
-    marginRight: 6,
-  },
-  recordingBadgeText: {
-    fontSize: 12,
-    color: "#FFFFFF",
-    fontWeight: "700",
-    letterSpacing: 0.2,
-    flexShrink: 0,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.28)",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 18,
-  },
-  previewCard: {
-    width: "100%",
-    maxWidth: 342,
-    borderRadius: 20,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E9EDF3",
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  previewTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#0F172A",
-    textAlign: "center",
-    marginBottom: 10,
-  },
-  playbackRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    borderRadius: 14,
-    backgroundColor: "#F8FAFD",
-    borderWidth: 1,
-    borderColor: "#E5EAF2",
-    paddingHorizontal: 9,
-    paddingVertical: 9,
-  },
-  playButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#ECF3FF",
-  },
-  waveContainer: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginHorizontal: 8,
-  },
-  waveBar: {
-    width: 3,
-    borderRadius: 2,
-  },
-  waveBarActive: {
-    backgroundColor: "#0A5AF6",
-  },
-  waveBarInactive: {
-    backgroundColor: "#CFD7E4",
-  },
-  durationText: {
-    width: 40,
-    textAlign: "right",
-    fontSize: 11,
-    color: "#5B6778",
-    fontWeight: "700",
-  },
-  actionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 10,
-  },
-  actionButton: {
-    flex: 1,
-    height: 40,
-    borderRadius: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cancelButton: {
-    marginRight: 5,
-    backgroundColor: "#F4F6FA",
-    borderWidth: 1,
-    borderColor: "#E4E8EF",
-  },
-  sendButton: {
-    marginLeft: 5,
-    backgroundColor: "#0A5AF6",
-  },
-  sendButtonDisabled: {
-    opacity: 0.65,
-  },
-  actionText: {
-    marginLeft: 5,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  cancelText: {
-    color: "#1F2937",
-  },
-  sendText: {
-    color: "#FFFFFF",
-  },
-  previewHint: {
-    marginTop: 8,
-    textAlign: "center",
-    fontSize: 11,
-    color: "#7A8699",
-  },
+const useStyles = makeStyles((t) => {
+  const rec = t.colors.chat.recorder;
+  return {
+    triggerWrap: {
+      position: "relative",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    recordingPulse: {
+      position: "absolute",
+      backgroundColor: rec.pulse,
+      borderWidth: 1,
+      borderColor: rec.pulseBorder,
+    },
+    iconButton: {
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: rec.micButton,
+      borderWidth: 1,
+      borderColor: rec.micButtonBorder,
+    },
+    iconButtonRecording: {
+      backgroundColor: t.colors.danger,
+      borderColor: t.colors.danger,
+      shadowColor: t.colors.danger,
+      shadowOpacity: 0.35,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 4,
+    },
+    recordingBadge: {
+      position: "absolute",
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: BADGE_PADDING_HORIZONTAL,
+      paddingVertical: 6,
+      borderRadius: t.radius.full,
+      // Wide enough for "Recording 0:00 / 3:00" so the badge does not resize as
+      // the counter ticks past each digit boundary.
+      minWidth: BADGE_MIN_WIDTH,
+      backgroundColor: rec.badge,
+      borderWidth: 1,
+      borderColor: rec.badgeBorder,
+      zIndex: 8,
+    },
+    recordDot: {
+      width: RECORD_DOT_SIZE,
+      height: RECORD_DOT_SIZE,
+      borderRadius: RECORD_DOT_SIZE / 2,
+      backgroundColor: rec.recordDot,
+      marginRight: 6,
+    },
+    recordingBadgeText: {
+      fontSize: t.typography.fontSize.xs,
+      color: t.colors.onPrimary,
+      fontWeight: t.typography.fontWeight.bold,
+      letterSpacing: 0.2,
+      flexShrink: 0,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: rec.backdrop,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: OVERLAY_PADDING,
+    },
+    previewCard: {
+      width: "100%",
+      maxWidth: PREVIEW_MAX_WIDTH,
+      borderRadius: PREVIEW_RADIUS,
+      backgroundColor: t.colors.surface,
+      borderWidth: 1,
+      borderColor: rec.previewBorder,
+      paddingHorizontal: PREVIEW_PADDING,
+      paddingVertical: PREVIEW_PADDING,
+      shadowColor: rec.ink,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.12,
+      shadowRadius: 12,
+      elevation: 8,
+    },
+    previewTitle: {
+      fontSize: TEXT_TITLE,
+      fontWeight: t.typography.fontWeight.bold,
+      color: rec.ink,
+      textAlign: "center",
+      marginBottom: TITLE_GAP,
+    },
+    playbackRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      width: "100%",
+      borderRadius: PLAYBACK_RADIUS,
+      backgroundColor: rec.playbackPanel,
+      borderWidth: 1,
+      borderColor: rec.playbackPanelBorder,
+      paddingHorizontal: PLAYBACK_PADDING,
+      paddingVertical: PLAYBACK_PADDING,
+    },
+    playButton: {
+      width: PLAY_BUTTON_SIZE,
+      height: PLAY_BUTTON_SIZE,
+      borderRadius: PLAY_BUTTON_SIZE / 2,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: rec.playButton,
+    },
+    waveContainer: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginHorizontal: t.spacing.sm,
+    },
+    waveBar: {
+      width: WAVE_BAR_WIDTH,
+      borderRadius: 2,
+    },
+    waveBarActive: {
+      backgroundColor: rec.accent,
+    },
+    waveBarInactive: {
+      backgroundColor: rec.waveInactive,
+    },
+    durationText: {
+      width: DURATION_WIDTH,
+      textAlign: "right",
+      fontSize: TEXT_SMALL,
+      color: rec.duration,
+      fontWeight: t.typography.fontWeight.bold,
+    },
+    actionsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: TITLE_GAP,
+    },
+    actionButton: {
+      flex: 1,
+      height: ACTION_HEIGHT,
+      borderRadius: t.radius.card,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cancelButton: {
+      marginRight: SMALL_GAP,
+      backgroundColor: rec.cancelButton,
+      borderWidth: 1,
+      borderColor: rec.cancelButtonBorder,
+    },
+    sendButton: {
+      marginLeft: SMALL_GAP,
+      backgroundColor: rec.accent,
+    },
+    sendButtonDisabled: {
+      opacity: 0.65,
+    },
+    actionText: {
+      marginLeft: SMALL_GAP,
+      fontSize: TEXT_ACTION,
+      fontWeight: t.typography.fontWeight.bold,
+    },
+    cancelText: {
+      color: rec.cancelText,
+    },
+    sendText: {
+      color: t.colors.onPrimary,
+    },
+    previewHint: {
+      marginTop: t.spacing.sm,
+      textAlign: "center",
+      fontSize: TEXT_SMALL,
+      color: rec.hint,
+    },
+  };
 });
 
 export default VoiceRecorder;

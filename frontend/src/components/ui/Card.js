@@ -2,7 +2,8 @@ import React from "react";
 import { TouchableOpacity, View } from "react-native";
 import { makeStyles } from "../../theme";
 
-// A bordered, rounded box. Pass onPress to make the whole card tappable.
+// A bordered, rounded box. Pass onPress to make the whole card tappable
+// (screen readers then announce it as a button).
 //   variant  "subtle" (light grey) | "default" (white)
 //   elevated adds the card shadow
 //   padded   adds the standard inner padding (turn off for edge-to-edge images)
@@ -29,7 +30,12 @@ export default function Card({
 
   if (onPress) {
     return (
-      <TouchableOpacity style={cardStyle} onPress={onPress} {...props}>
+      <TouchableOpacity
+        style={cardStyle}
+        onPress={onPress}
+        accessibilityRole="button"
+        {...props}
+      >
         {children}
       </TouchableOpacity>
     );

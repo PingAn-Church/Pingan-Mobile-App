@@ -36,6 +36,7 @@ export default function GuestContinueLink() {
       disabled={entering}
       accessibilityRole="button"
       accessibilityLabel={i18n.t("continueAsGuest")}
+      accessibilityState={{ disabled: entering, busy: entering }}
     >
       {entering ? (
         <ActivityIndicator size="small" color={colors.primary} />
