@@ -183,6 +183,12 @@ export default function StorageSettingsPage() {
           accessible
           accessibilityRole="progressbar"
           accessibilityLabel={i18n.t("storageUsedLabel")}
+          accessibilityValue={{
+            min: 0,
+            max: 100,
+            now: Math.round(usageRatio * 100),
+            text: `${formatBytes(usage)} / ${formatBytes(displayBudget)}`,
+          }}
         >
           <View style={[styles.progressFill, { width: `${Math.round(usageRatio * 100)}%` }]} />
         </View>
@@ -199,7 +205,16 @@ export default function StorageSettingsPage() {
         <View
           style={styles.sliderTrack}
           accessible
-          accessibilityLabel={`${i18n.t("cacheLimit")}, ${formatBytes(displayBudget)}`}
+          // Screen readers: swipe up / down (or use volume keys) to change the
+          // limit one step at a time, since dragging the knob isn't possible.
+          accessibilityRole="adjustable"
+          accessibilityLabel={i18n.t("cacheLimit")}
+          accessibilityValue={{ text: formatBytes(displayBudget) }}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === "increment") applyBudget(budget + STEP);
+            if (e.nativeEvent.actionName === "decrement") applyBudget(budget - STEP);
+          }}
           onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
           {...pan.panHandlers}
         >
