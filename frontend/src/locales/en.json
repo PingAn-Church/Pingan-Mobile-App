@@ -1,4 +1,6 @@
 {
+  "chatUnreadLine": "New messages",
+  "chatFirstUnread": "↑ First of %{count} unread",
   "chatHistorySearch": "Search messages",
   "chatFilters": "Filters",
   "chatKeyword": "Search this conversation",

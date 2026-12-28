@@ -54,7 +54,6 @@ import {
   editMessageInDatabase,
   getConversationMuteStatus,
   setConversationMuteStatus,
-  markConversationRead,
   toggleReaction,
   getReactionUsers,
   pinGroupNotice,
@@ -94,6 +93,7 @@ import { searchUsers, getUserById, startGroupChat, startPrivateChat } from "../.
 import useDebouncedValue from "../../hooks/useDebouncedValue";
 import { setActiveConversation, clearActiveConversation } from "../../utils/activeConversation";
 import VoiceRecorder from "../../components/Chat/VoiceRecorder";
+import useChatReading from "../../components/Chat/useChatReading";
 import ChatExplorer from "../../components/Chat/ChatExplorer";
 import { chatRequest } from "../../service/chatExtras";
 import ImageViewer from "../../components/ImageViewer";
@@ -1190,6 +1190,13 @@ export default function ChatPage({ route }) {
     return { left, top };
   }, [contextMenu.x, contextMenu.y, contextMenuSize.height, contextMenuSize.width, windowHeight, windowWidth]);
 
+  const reading = useChatReading({
+    conversation: String(conversation?.conversationId) === String(conversationId) ? conversation : null,
+    viewer: currentUser?.id, setConversations,
+    paused: !!windowRows || !!searchKind || !!pendingJump ||
+      (!!targetId && anchorHandledRef.current !== conversationId),
+  });
+
   const messages = useMemo(() => {
     const live = conversation?.chatHistory || [];
     const byId = windowRows && new Map(live.map(m => [String(m.messageId), m]));
@@ -1213,11 +1220,14 @@ export default function ChatPage({ route }) {
         lastDateLabel = dateLabel;
       }
 
+      if (reading.first && String(msg.messageId) === String(reading.first)) {
+        grouped.push({ type: "date", unread: true, id: "unread", date: i18n.t("chatUnreadLine") });
+      }
       grouped.push(msg);
     });
 
     return grouped.reverse();
-  }, [conversation, language, windowRows]);
+  }, [conversation, language, windowRows, reading.first]);
 
   // Inverted list: onEndReached fires at the top (oldest), so auto-load older history.
   const handleLoadOlder = useCallback(async () => {
@@ -1327,41 +1337,6 @@ export default function ChatPage({ route }) {
     messages,
   ]);
 
-  // Opening a conversation reads all of it, not just the page on screen. The
-  // per-message receipts below can only speak for messages the client has loaded,
-  // so without this one call everything older stays unread on the server and the
-  // badge comes back the next time the conversation list refreshes.
-  const latestVisibleMessageId = conversation?.chatHistory?.length
-    ? conversation.chatHistory[conversation.chatHistory.length - 1]?.messageId
-    : null;
-  useEffect(() => {
-    if (!currentUser?.id || !conversationId || !conversationType) return;
-    let active = true;
-
-    (async () => {
-      const result = await markConversationRead(conversationId, conversationType);
-      if (!active || result === null) return;
-
-      setConversations((prev) =>
-        prev.map((conv) =>
-          String(conv.conversationId) === String(conversationId)
-            ? { ...conv, unreadCount: 0, mentioned: false }
-            : conv
-        )
-      );
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [
-    conversationId,
-    conversationType,
-    currentUser?.id,
-    latestVisibleMessageId,
-    setConversations,
-  ]);
-
   const updateConversationHistory = (updater) => {
     setConversations((prev) =>
       prev.map((conv) => {
@@ -1397,6 +1372,7 @@ export default function ChatPage({ route }) {
 
     const messagesToMarkRead = history.filter((msg) => {
       if (!msg?.messageId || isLocalOnlyMessage(msg)) return false;
+      if (!reading.through || Number(msg.messageId) > reading.through) return false;
       if (String(msg.senderId) === String(currentUser.id)) return false;
 
       const statusForCurrentUser = String(msg.deliveryStatus?.[currentUser.id] || "").toUpperCase();
@@ -1431,6 +1407,7 @@ export default function ChatPage({ route }) {
     });
 
   }, [
+    reading.through,
     conversation?.chatHistory,
     conversationId,
     conversationType,
@@ -2955,8 +2932,9 @@ export default function ChatPage({ route }) {
           ]}
           onPress={jumpToEnd}
           activeOpacity={0.85}
-          accessibilityLabel="Jump to latest messages"
+          accessibilityLabel={i18n.t("chatLatest")}
         >
+          {reading.newCount > 0 && <Text style={styles.arrivalBadge}>{reading.newCount}</Text>}
           <Ionicons name="chevron-down" size={24} color="#1F1F22" />
         </TouchableOpacity>
       )}
@@ -3150,6 +3128,20 @@ export default function ChatPage({ route }) {
       style={{ flex: 1 }}
       keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
     >
+      {!windowRows && (reading.waiting.length > 0 || (reading.first && reading.count > 0)) && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", backgroundColor: "#FFFFFF", justifyContent: "space-between" }}>
+          {reading.first && reading.count > 0 && (
+            <Pressable style={{ padding: 12 }} onPress={() => { reading.visitFirst(true); scrollToMessage(reading.first); }}>
+              <Text style={{ color: "#145CAB" }}>{i18n.t("chatFirstUnread", { count: reading.count })}</Text>
+            </Pressable>
+          )}
+          {!!reading.waiting.length && (
+            <Pressable style={{ padding: 12 }} onPress={() => scrollToMessage(reading.nextMention())}>
+              <Text style={{ color: "#A6440E", fontWeight: "600" }}>{i18n.t("chatKind_mentions")} · {reading.waiting.length}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       {windowRows && (
         <Pressable onPress={jumpToEnd} style={{ padding: 12, backgroundColor: "#DBEAFE" }}>
           <Text style={{ textAlign: "center", fontWeight: "600", color: "#154891" }}>
@@ -3171,6 +3163,7 @@ export default function ChatPage({ route }) {
         ref={flatListRef}
         data={messages}
         inverted
+        onViewableItemsChanged={reading.onViewableItemsChanged}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         onScrollBeginDrag={() => {
@@ -3198,7 +3191,9 @@ export default function ChatPage({ route }) {
           if (item.type === "date") {
             return (
               <View style={styles.dateSeparator}>
-                <Text style={styles.dateText}>{item.date}</Text>
+                <Text style={[styles.dateText, item.unread && { color: "#175ABE", fontWeight: "700" }]}>
+                  {item.unread ? "──  " + item.date + "  ──" : item.date}
+                </Text>
               </View>
             );
           }
@@ -4380,6 +4375,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   // Floating "jump to latest" button, sits just above the input bar, bottom-right.
+  arrivalBadge: {
+    position: "absolute", top: -10, right: -5, backgroundColor: "#185ABC", color: "white",
+    borderRadius: 11, paddingHorizontal: 6, fontWeight: "700", fontSize: 13,
+  },
   jumpToEndButton: {
     position: "absolute",
     right: 16,

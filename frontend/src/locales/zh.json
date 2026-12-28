@@ -1,4 +1,6 @@
 {
+  "chatUnreadLine": "以下是未读消息",
+  "chatFirstUnread": "↑ 定位至首条未读 · %{count}",
   "chatHistorySearch": "查找聊天记录",
   "chatFilters": "筛选",
   "chatKeyword": "搜索当前会话",
