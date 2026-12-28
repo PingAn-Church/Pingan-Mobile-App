@@ -43,7 +43,7 @@ const actions = {
 
 function usePeople(group, term) {
   return useAdminList(["people", group, term], (page) =>
-    getAllUsers({ role: "user", ...groups[group].params, q: term, page }), !!group);
+    getAllUsers({ role: "user", ...groups[group].params, q: term, page }), { enabled: !!group });
 }
 
 export default function ManageAdminsPage(props) {

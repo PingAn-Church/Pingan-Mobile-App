@@ -12,7 +12,7 @@ export const colors = {
   amber: "#965609", sand: "#FFF0D6", red: "#AC3541", rose: "#FCECEF",
 };
 
-export function Action({ label, icon, onPress, tone = "normal", disabled, busy, style }) {
+export function Action({ label, icon, onPress, tone = "normal", disabled = false, busy = false, style = undefined }) {
   const color = tone === "primary" ? "white" : tone === "danger" ? colors.red : colors.teal;
   return (
     <TouchableOpacity
@@ -104,12 +104,13 @@ export function useSearchTerm(search) {
 
 // Each filter has its own page sequence. A late response from a previous
 // search cannot replace the results currently on screen.
-export function useAdminList(key, load, enabled = true) {
+export function useAdminList(key, load, { enabled = true, allowInstructor = false } = {}) {
   const { user } = useContext(UserContext);
   const focused = useIsFocused();
+  const authorized = !!user?.admin || (allowInstructor && !!user?.instructor);
   const query = useInfiniteQuery({
     queryKey: ["admin", user?.id, ...key],
-    enabled: !!user?.admin && focused && enabled,
+    enabled: authorized && focused && enabled,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const result = await load(pageParam);
@@ -126,7 +127,7 @@ export function useAdminList(key, load, enabled = true) {
     return [...new Map(rows.map((item) => [typeof item === "string" ? item.split("?")[0] : item.id, item])).values()];
   }, [query.data]);
   return {
-    ...query, items,
+    ...query, items, authorized,
     total: query.data?.pages[0]?.pagination?.totalCount,
     refresh: () => query.refetch(),
     more: () => {
@@ -135,11 +136,10 @@ export function useAdminList(key, load, enabled = true) {
   };
 }
 
-export function AdminCollection({ list, toolbar, renderItem, empty, data = list.items, columns }) {
+export function AdminCollection({ list, toolbar, renderItem, empty, data = list.items, columns = undefined }) {
   const { width, fontScale } = useWindowDimensions();
   const count = columns || (width >= 760 && fontScale < 1.5 ? 2 : 1);
-  const { user } = useContext(UserContext);
-  if (!user?.admin) return <Text style={ui.center}>{i18n.t("notAuthorized")}</Text>;
+  if (!list.authorized) return <Text style={ui.center}>{i18n.t("notAuthorized")}</Text>;
   return (
     <FlatList
       key={count} numColumns={count} style={ui.screen} contentContainerStyle={ui.list}
