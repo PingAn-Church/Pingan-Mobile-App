@@ -95,6 +95,7 @@ import { setActiveConversation, clearActiveConversation } from "../../utils/acti
 import VoiceRecorder from "../../components/Chat/VoiceRecorder";
 import useChatReading from "../../components/Chat/useChatReading";
 import { useMemberLabels } from "../../components/Chat/MemberLabels";
+import ScheduledMessages from "../../components/Chat/ScheduledMessages";
 import ChatExplorer from "../../components/Chat/ChatExplorer";
 import { chatRequest } from "../../service/chatExtras";
 import { albumRows, containsMessage, readablePhoto } from "../../utils/chatAlbums";
@@ -426,6 +427,7 @@ export default function ChatPage({ route }) {
   const anchorHandledRef = useRef(null);
   const refreshedForPush = useRef(false);
   const [targetMissing, setTargetMissing] = useState(false);
+  const [schedule, setSchedule] = useState(null);
   const [searchKind, setSearchKind] = useState(null);
   const [windowRows, setWindowRows] = useState(null);
   const [pendingJump, setPendingJump] = useState(null);
@@ -1200,7 +1202,7 @@ export default function ChatPage({ route }) {
   const reading = useChatReading({
     conversation: String(conversation?.conversationId) === String(conversationId) ? conversation : null,
     viewer: currentUser?.id, setConversations,
-    paused: !!windowRows || !!searchKind || !!pendingJump ||
+    paused: !!schedule || !!photoSelection || !!windowRows || !!searchKind || !!pendingJump ||
       (!!targetId && anchorHandledRef.current !== conversationId),
   });
 
@@ -3096,6 +3098,11 @@ export default function ChatPage({ route }) {
         <ComposerActionButton
           mode={editingMessage ? "edit" : inputText.trim() ? "send" : "plus"}
           onPress={editingMessage || inputText.trim() ? handleSendOrUpdate : openActionSheet}
+          onLongPress={inputText.trim() && !editingMessage && !noticeMode ? () => {
+            Keyboard.dismiss();
+            setSchedule({ draft: { content: inputText.trim(), ...resolveOutgoingMentions(inputText.trim()),
+              replyToMessageId: replyingTo?.messageId ?? null } });
+          } : undefined}
           disabled={
             editingMessage || inputText.trim()
               ? isSendDisabled
@@ -3913,6 +3920,15 @@ export default function ChatPage({ route }) {
                 <Text style={styles.headerMenuItemText}>{i18n.t("chatHistorySearch")}</Text>
               </View>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.contextMenuItem} onPress={() => {
+              setShowHeaderMenu(false);
+              setSchedule({});
+            }}>
+              <View style={styles.headerMenuItemRow}>
+                <Ionicons name="time-outline" size={18} color="#111827" />
+                <Text style={styles.headerMenuItemText}>{i18n.t("scheduleMessages")}</Text>
+              </View>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.contextMenuItem} onPress={toggleMuteNotifications}>
               <View style={styles.headerMenuItemRow}>
                 <Ionicons
@@ -3928,6 +3944,15 @@ export default function ChatPage({ route }) {
           </View>
         </View>
       </Modal>
+      {schedule && <ScheduledMessages conversationId={conversationId} conversationType={conversationType}
+        draft={schedule.draft} onClose={() => setSchedule(null)} onScheduled={() => {
+          setInputText("");
+          clearPendingMentions();
+          setReplyingTo(null);
+          saveDraft(conversationId, { text: "" });
+          setSchedule(null);
+          showAlert(i18n.t("scheduleMessages"), i18n.t("scheduleSaved"));
+        }} />}
       {photoSelection && <PhotoReview assets={photoSelection} onCancel={() => setPhotoSelection(null)}
         onSend={async (uri, albumId, index, caption) => {
           if (index === 0) {
