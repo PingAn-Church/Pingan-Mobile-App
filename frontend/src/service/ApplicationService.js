@@ -2,17 +2,17 @@ import axios from "axios";
 import { getAuthToken } from "./TokenService";
 import { apiUrl } from "./apiConfig";
 
-export const getAllApplications = async (page = 0, size = 20) => {
+export const getAllApplications = async (page = 0, size = 20, status) => {
   try {
     const token = await getAuthToken();
     const response = await axios.get(apiUrl(`/api/applications`), {
-      params: { page, size },
+      params: { page, size, status },
       headers: { Authorization: `Bearer ${token}` },
     });
     return response.data; // { success, data, pagination }
   } catch (error) {
     console.error("Error fetching applications:", error);
-    return { data: [], pagination: { hasMore: false } };
+    return { success: false, data: [], pagination: { hasMore: false } };
   }
 };
 

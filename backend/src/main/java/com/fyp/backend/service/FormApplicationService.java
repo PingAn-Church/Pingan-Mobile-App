@@ -67,8 +67,12 @@ public class FormApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public Page<FormApplicationDto> findAll(int page, int size) {
-        return repository.findAll(pageRequest(page, size)).map(FormApplicationDto::of);
+    public Page<FormApplicationDto> findAll(int page, int size, String filter) {
+        PageRequest request = pageRequest(page, size);
+        if (filter == null) return repository.findAll(request).map(FormApplicationDto::of);
+        FormApplicationStatus status = FormApplicationStatus.parse(filter);
+        if (status == null) throw badRequest("Unknown status");
+        return repository.findByEffectiveStatus(status.name(), request).map(FormApplicationDto::of);
     }
 
     @Transactional(readOnly = true)

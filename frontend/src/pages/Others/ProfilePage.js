@@ -1,20 +1,17 @@
-import { Action, colors, ui } from "./AdminUI";
+import { Action, AdminCollection, Filters, colors, ui, useAdminList } from "./AdminUI";
 import React, {
   useEffect,
   useState,
   useContext,
-  useTransition,
   useCallback,
 } from "react";
 import {
   View,
   Text,
-  FlatList,
   TextInput,
   TouchableOpacity,
   SafeAreaView,
   StyleSheet,
-  Alert,
   ScrollView,
   ActivityIndicator,
   Platform,
@@ -33,7 +30,6 @@ import { getAllApplications, updateApplicationStatus } from "../../service/Appli
 import ApplicationStatusBadge from "../../components/ApplicationStatusBadge";
 import { APPLICATION_STATUSES, applicationTypeLabel } from "../../utils/applications";
 import { useNavigation } from "@react-navigation/native";
-import { logoutUser } from "../../service/AuthService";
 import { clearAll as clearMediaCache } from "../../service/MediaCacheService";
 import CachedImage from "../../components/CachedImage";
 import { changePassword } from "../../service/AuthService";
@@ -554,11 +550,9 @@ export function ChangePasswordPage({ navigation }) {
 }
 
 export function ManageApplicationsPage({ navigation }) {
-  const [applications, setApplications] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [status, setStatus] = useState("all");
+  const list = useAdminList(["applications", status], (page) =>
+    getAllApplications(page, 20, status === "all" ? undefined : status));
   const { language } = useContext(LanguageContext);
 
   useEffect(() => {
@@ -567,18 +561,6 @@ export function ManageApplicationsPage({ navigation }) {
       headerBackTitle: i18n.t("back"),
     });
   }, [language]);
-
-  useEffect(() => {
-    const fetchApplications = async () => {
-      const res = await getAllApplications(0, 20);
-      setApplications(res?.data || []);
-      setPage(0);
-      setHasMore(Boolean(res?.pagination?.hasMore));
-      setLoading(false);
-    };
-
-    fetchApplications();
-  }, []);
 
   // Status editor: the application being edited, and the unsaved choice for it.
   const [editing, setEditing] = useState(null);
@@ -600,8 +582,8 @@ export function ManageApplicationsPage({ navigation }) {
     if (!editing || saving) return;
     setSaving(true);
     try {
-      const updated = await updateApplicationStatus(editing.id, draftStatus, draftNote);
-      setApplications((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      await updateApplicationStatus(editing.id, draftStatus, draftNote);
+      list.refresh();
       setEditing(null);
     } catch (error) {
       console.error("Error updating application:", error);
@@ -611,67 +593,29 @@ export function ManageApplicationsPage({ navigation }) {
     }
   };
 
-  const loadMore = async () => {
-    if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    try {
-      const next = page + 1;
-      const res = await getAllApplications(next, 20);
-      setApplications((prev) => [...prev, ...(res?.data || [])]);
-      setPage(next);
-      setHasMore(Boolean(res?.pagination?.hasMore));
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
   return (
-    <View style={styles.container}>
-      {loading ? (
-        <Text>{i18n.t("loadingApplications")}</Text>
-      ) : applications.length > 0 ? (
-        <FlatList
-          data={applications}
-          keyExtractor={(item) => item.id.toString()}
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.3}
-          ListFooterComponent={
-            loadingMore ? (
-              <ActivityIndicator style={{ marginVertical: 16 }} color="#888" />
-            ) : null
-          }
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.appCard} onPress={() => openEditor(item)}>
-              <View style={styles.appCardHeader}>
-                <ApplicationStatusBadge status={item.status} />
-                <Text style={styles.appCardAction}>{i18n.t("updateApplicationStatus")}</Text>
-              </View>
-              <Text style={styles.detail}>
-                {i18n.t("applicant")}
-                {item.contact}
-              </Text>
-              <Text style={styles.detail}>
-                {i18n.t("type")}
-                {applicationTypeLabel(item.applicationType)}
-              </Text>
-              <Text style={styles.detail}>
-                {i18n.t("date")}
-                {parseServerDate(item.submittedAt)?.toLocaleDateString() ?? ""}
-              </Text>
-              <Text style={styles.detail}>
-                {i18n.t("remarks")} {item.remarks}
-              </Text>
-              {!!item.adminNote && (
-                <Text style={styles.detail}>
-                  {i18n.t("applicationReply")}: {item.adminNote}
-                </Text>
-              )}
-            </TouchableOpacity>
-          )}
-        />
-      ) : (
-        <Text style={styles.noData}>{i18n.t("noApplications")}</Text>
-      )}
+    <View style={ui.screen}>
+      <AdminCollection list={list} empty={i18n.t("noApplications")} toolbar={
+        <Filters value={status} onChange={setStatus}
+          options={[{ value: "all", labelKey: "all" }, ...APPLICATION_STATUSES].map(({ value, labelKey }) => ({
+            key: value, label: i18n.t(labelKey), count: value === status ? list.total : null,
+          }))} />
+      } renderItem={({ item }) => (
+        <View style={ui.card}>
+          <View style={ui.between}>
+            <ApplicationStatusBadge status={item.status} />
+            <Text style={ui.meta}>{parseServerDate(item.submittedAt)?.toLocaleDateString()}</Text>
+          </View>
+          <Text style={ui.title}>{applicationTypeLabel(item.applicationType)}</Text>
+          <Text selectable style={ui.meta}>{i18n.t("applicant")}{item.contact}</Text>
+          {!!item.remarks && <Text selectable style={ui.meta}>{i18n.t("remarks")} {item.remarks}</Text>}
+          {!!item.adminNote && <Text style={[ui.meta, { color: colors.teal }]}>
+            {i18n.t("applicationReply")} · {item.adminNote}
+          </Text>}
+          <Action tone="primary" icon="create-outline" label={i18n.t("updateApplicationStatus")}
+            onPress={() => openEditor(item)} />
+        </View>
+      )} />
 
       <Modal
         visible={!!editing}
@@ -683,7 +627,7 @@ export function ManageApplicationsPage({ navigation }) {
           style={styles.appModalOverlay}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <View style={styles.appModalDialog}>
+          <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.appModalDialog}>
             <Text style={styles.appModalTitle}>{i18n.t("updateApplicationStatus")}</Text>
             <Text style={styles.appModalSubtitle} numberOfLines={2}>
               {applicationTypeLabel(editing?.applicationType)} · {editing?.contact}
@@ -741,7 +685,7 @@ export function ManageApplicationsPage({ navigation }) {
                 )}
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </View>
@@ -794,10 +738,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: 14,
     color: "#888",
-  },
-  detailsContainer: {
-    flexDirection: "column",
-    gap: 10, // Adds spacing between each profile detail row
   },
   detailContainer: {
     flexDirection: "row",
@@ -899,29 +839,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 8,
   },
-  appCard: {
-    padding: 15,
-    backgroundColor: "#fff",
-    borderRadius: 5,
-    marginBottom: 10,
-    borderColor: "#ccc",
-    borderWidth: 1,
-  },
   detail: {
     fontSize: 16,
     marginBottom: 5,
     lineHeight: 24,
-  },
-  appCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  appCardAction: {
-    color: "#007bff",
-    fontSize: 14,
-    fontWeight: "600",
   },
   appModalOverlay: {
     flex: 1,
@@ -1005,12 +926,6 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 16,
     fontWeight: "bold",
-  },
-  noData: {
-    textAlign: "center",
-    fontSize: 16,
-    marginTop: 20,
-    color: "gray",
   },
   passwordInput: {
     marginBottom: 10,

@@ -58,8 +58,9 @@ public class FormApplicationController {
     @GetMapping
     public ResponseEntity<Map<String, Object>> getAllApplications(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(paged(formApplicationService.findAll(page, size)));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(paged(formApplicationService.findAll(page, size, status)));
     }
 
     // Get a specific application by ID — admins only

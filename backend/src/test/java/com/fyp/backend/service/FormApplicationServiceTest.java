@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -41,6 +42,17 @@ class FormApplicationServiceTest {
         service = new FormApplicationService(repository, pushNotificationService);
         lenient().when(repository.save(any(FormApplication.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Test
+    void filtersBeforePagingAndRejectsInvalidStatus() {
+        when(repository.findByEffectiveStatus(org.mockito.ArgumentMatchers.eq("PENDING"), any()))
+                .thenReturn(Page.empty());
+        service.findAll(1, 20, "pending");
+        verify(repository).findByEffectiveStatus(org.mockito.ArgumentMatchers.eq("PENDING"),
+                org.mockito.ArgumentMatchers.argThat(p -> p.getPageNumber() == 1 && p.getPageSize() == 20));
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.findAll(0, 20, "invalid")).getStatusCode());
     }
 
     @Test
