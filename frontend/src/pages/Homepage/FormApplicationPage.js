@@ -167,6 +167,9 @@ export default function FormApplicationPage() {
             onPress={handleSubmit}
             style={[styles.button, submitting && { opacity: 0.6 }]}
             disabled={submitting}
+            accessibilityRole="button"
+            accessibilityLabel={i18n.t("submitApplication")}
+            accessibilityState={{ disabled: submitting, busy: submitting }}
           >
             {submitting ? (
               <ActivityIndicator color="#fff" />

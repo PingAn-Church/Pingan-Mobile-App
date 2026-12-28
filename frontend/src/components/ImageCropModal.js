@@ -206,6 +206,8 @@ export default function ImageCropModal({
             style={styles.secondaryButton}
             onPress={onCancel}
             disabled={working}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: working }}
           >
             <Text style={styles.secondaryButtonText}>{i18n.t("cancel")}</Text>
           </TouchableOpacity>
@@ -213,6 +215,9 @@ export default function ImageCropModal({
             style={[styles.primaryButton, (working || !naturalSize) && styles.buttonDisabled]}
             onPress={handleConfirm}
             disabled={working || !naturalSize}
+            accessibilityRole="button"
+            accessibilityLabel={i18n.t("save")}
+            accessibilityState={{ disabled: working || !naturalSize, busy: working }}
           >
             {working ? (
               <ActivityIndicator color="#fff" size="small" />
