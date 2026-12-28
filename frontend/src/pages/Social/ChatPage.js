@@ -975,9 +975,9 @@ export default function ChatPage({ route }) {
   }, [mentionQuery, participants, currentUser?.id, assistantCandidateFor, assistantMention?.id]);
 
   const applyMention = useCallback(
-    (candidate) => {
+    (candidate, append = false) => {
       const label = candidate.id === "__all__" ? "all" : candidate.fullName;
-      setInputText((text) => applyMentionToText(text, label));
+      setInputText(text => append ? (text ? text.trimEnd() + " " : "") + "@" + label + " " : applyMentionToText(text, label));
       setMentionQuery(null);
 
       if (candidate.id === "__all__") {
@@ -3062,6 +3062,12 @@ export default function ChatPage({ route }) {
             {composerText}
           </TextInput>
 
+          {!!inputText.trim() && !editingMessage ? (
+            <Pressable onPress={openActionSheet} disabled={messagingBlocked} accessibilityLabel={i18n.t("chatMoreActions")}
+              style={{ padding: 8 }}>
+              <Ionicons name="add-circle-outline" size={24} color="#34445D" />
+            </Pressable>
+          ) : !editingMessage ? (
           <View
             style={styles.voiceRecorderWrap}
             pointerEvents={messagingBlocked ? "none" : "auto"}
@@ -3073,6 +3079,7 @@ export default function ChatPage({ route }) {
               buttonSize={38}
             />
           </View>
+          ) : null}
         </View>
 
         {/* "+" while the box is empty (opens the actions panel), the paper plane
@@ -3207,6 +3214,10 @@ export default function ChatPage({ route }) {
               resolveImageUrl={resolveImageUrl}
               onOpenImage={openImageViewer}
               onLongPress={openContextMenu}
+              onMention={messagingBlocked || editingMessage ? undefined : (id, fullName) => {
+                applyMention({ id, fullName }, true);
+                textInputRef.current?.focus();
+              }}
               onOpenProfile={(userId) => navigation.navigate("UserProfile", { userId })}
               onOpenEvent={(eventId) => navigation.navigate("Events Detail", { eventId })}
               onReply={beginReply}

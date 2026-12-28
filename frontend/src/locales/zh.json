@@ -1,4 +1,5 @@
 {
+  "chatHoldMention": "长按即可 @ 这位成员",
   "chatEditing": "正在编辑消息",
   "chatUnreadLine": "以下是未读消息",
   "chatFirstUnread": "↑ 定位至首条未读 · %{count}",

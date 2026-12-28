@@ -1,4 +1,5 @@
 {
+  "chatHoldMention": "Hold to mention this person",
   "chatEditing": "Editing message",
   "chatUnreadLine": "New messages",
   "chatFirstUnread": "↑ First of %{count} unread",

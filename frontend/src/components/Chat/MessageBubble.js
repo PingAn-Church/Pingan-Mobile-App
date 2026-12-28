@@ -115,6 +115,7 @@ export default function MessageBubble({
   onOpenImage,
   onLongPress,
   onOpenProfile,
+  onMention,
   onOpenEvent,
   onReply,
   onQuotePress,
@@ -517,6 +518,8 @@ export default function MessageBubble({
         ) : (
           <TouchableOpacity
             onPress={() => onOpenProfile?.(item.senderId)}
+            onLongPress={onMention ? () => onMention(item.senderId, senderName) : undefined}
+            accessibilityHint={onMention ? i18n.t("chatHoldMention") : undefined}
             accessibilityRole="button"
             accessibilityLabel={senderName}
           >
