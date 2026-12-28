@@ -295,15 +295,8 @@ export default function ManageReportingPage() {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 14,
-    borderLeftWidth: 4,
-  },
-  cardPending: { borderLeftColor: "#D97706" },
-  cardResolved: { borderLeftColor: "#9CA3AF" },
+  cardPending: { borderLeftWidth: 4, borderLeftColor: "#D97706" },
+  cardResolved: { borderLeftWidth: 4, borderLeftColor: "#9CA3AF" },
   cardHeader: {
     flexDirection: "row",
     alignItems: "center",
