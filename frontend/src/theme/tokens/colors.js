@@ -53,6 +53,17 @@ export const colors = {
     composerInput: "#E7E7EA", // the message box in the chat composer: a filled input on the grey composer bar
     voiceCardSent: "rgba(255,255,255,0.14)", // faint panel behind the voice player in your own (primary) bubble
     translationDivider: "rgba(0,0,0,0.1)", // line above a translation inside a bubble: a darker tint of either bubble
+    // Voice message player (components/Chat/VoicePlayer)
+    voice: {
+      accent: "#0A84FF", // play button, played part of the waveform and current time (other people's messages); play icon in your own
+      waveRow: "rgba(15, 23, 42, 0.06)", // panel behind the waveform, other people's messages
+      waveInactive: "rgba(15, 23, 42, 0.2)", // not-yet-played bars, other people's messages
+      divider: "rgba(15, 23, 42, 0.25)", // dot between the two times, other people's messages
+      totalTime: "rgba(15, 23, 42, 0.56)", // total length, other people's messages
+      waveRowSent: "rgba(255, 255, 255, 0.22)", // the same four on your own (primary) bubble
+      waveInactiveSent: "rgba(255, 255, 255, 0.5)",
+      dividerSent: "rgba(255, 255, 255, 0.58)",
+    },
   },
 
   // Role badges on a member's profile
