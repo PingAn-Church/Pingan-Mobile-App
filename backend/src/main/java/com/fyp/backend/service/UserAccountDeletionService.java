@@ -352,6 +352,7 @@ public class UserAccountDeletionService {
      * flushed before the context is cleared.
      */
     private void purgeUserFromGroup(GroupConversation g, Long userId, boolean deleteOwnMessages) {
+        g.getMemberLabels().remove(userId);
         List<User> participants = g.getParticipants();
         if (participants != null) {
             participants.removeIf(u -> userId.equals(u.getId()));
