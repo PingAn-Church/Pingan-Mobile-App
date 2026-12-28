@@ -1,4 +1,6 @@
 {
+  "newRegistrations": "新注册",
+  "viewPendingMembers": "查看所有待审核用户",
   "searchAdminCourses": "搜索课程",
   "showTopicBody": "展开话题正文",
   "earlierMessageFromPush": "通知中的较早消息",
@@ -11,7 +13,6 @@
   "duplicateEvent": "复制活动",
   "adminSearchNews": "搜索公告",
   "noAnnouncements": "暂无公告",
-  "adminVideoID": "视频编号",
   "adminRefresh": "刷新",
   "adminClose": "关闭",
   "awaitingReview": "待审核",

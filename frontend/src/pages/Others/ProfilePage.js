@@ -334,7 +334,7 @@ export default function ProfilePage() {
               <Text style={styles.subHeader}>{i18n.t("adminControls")}</Text>
               {newMemberCount > 0 && (
                 <Action tone="primary" icon="person-add-outline"
-                  label={i18n.t("awaitingReview") + " · " + newMemberCount}
+                  label={i18n.t("newRegistrations") + " · " + newMemberCount}
                   onPress={() => navigation.navigate("ManageUsers", { pendingOnly: true })} />
               )}
             </View>

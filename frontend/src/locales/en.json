@@ -1,4 +1,6 @@
 {
+  "newRegistrations": "New registrations",
+  "viewPendingMembers": "View all pending members",
   "searchAdminCourses": "Search courses",
   "showTopicBody": "Show original post",
   "earlierMessageFromPush": "Earlier message from notification",
@@ -11,7 +13,6 @@
   "duplicateEvent": "Copy event",
   "adminSearchNews": "Find an announcement",
   "noAnnouncements": "No announcements",
-  "adminVideoID": "Video ID",
   "adminRefresh": "Refresh",
   "adminClose": "Close",
   "awaitingReview": "Pending",

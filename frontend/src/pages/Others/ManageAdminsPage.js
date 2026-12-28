@@ -71,7 +71,10 @@ function PeopleDirectory({ navigation, route, mode }) {
   const [busy, setBusy] = useState(null);
   const term = useSearchTerm(search);
   const lists = [usePeople(keys[0], term), usePeople(keys[1], term), usePeople(keys[2], term)];
-  const pendingLoaded = mode === "users" && lists[0].isSuccess && !lists[0].isFetching;
+  // The badge is a single high-water mark for all registrations. Looking
+  // at one notified person must not acknowledge everyone else.
+  const pendingLoaded = mode === "users" && !term && !search.trim() && !collapsed.pending
+    && (filter === "all" || filter === "pending") && lists[0].isSuccess && !lists[0].isFetching;
 
   useEffect(() => {
     navigation.setOptions({ headerTitle: i18n.t(title), headerBackTitle: i18n.t("back") });
@@ -151,7 +154,10 @@ function PeopleDirectory({ navigation, route, mode }) {
   };
 
   if (!user?.admin) return <Text style={ui.center}>{i18n.t("notAuthorized")}</Text>;
-  const active = sections.filter((section) => filter === "all" || section.key === filter);
+  const viewingMember = memberId && search === "#" + memberId;
+  const matched = viewingMember && sections.find((section) => section.count > 0);
+  const active = filter === "all" && matched ? [matched]
+    : sections.filter((section) => filter === "all" || section.key === filter);
   return (
     <SectionList
       style={ui.screen} contentContainerStyle={ui.list}
@@ -162,9 +168,20 @@ function PeopleDirectory({ navigation, route, mode }) {
       ListHeaderComponent={
         <View style={ui.toolbar}>
           <Search value={search} onChange={setSearch} placeholder={i18n.t("memberSearch")} />
-          <Filters value={filter} options={[{ key: "all", label: i18n.t("all") },
-            ...sections.map(({ key, label, count }) => ({ key, label: i18n.t(label), count }))]}
-            onChange={(key) => { setFilter(key); setCollapsed({}); }} />
+          {viewingMember ? (
+            <Action label={i18n.t("viewPendingMembers")} icon="people-outline" onPress={() => {
+              setSearch("");
+              setFilter("pending");
+              setCollapsed({});
+            }} />
+          ) : (
+            <Filters value={filter} options={[{ key: "all", label: i18n.t("all") },
+              ...sections.map(({ key, label, count }) => ({ key, label: i18n.t(label), count }))]}
+              onChange={(key) => {
+                setFilter(key);
+                setCollapsed({});
+              }} />
+          )}
         </View>
       }
       renderSectionHeader={({ section }) => (
