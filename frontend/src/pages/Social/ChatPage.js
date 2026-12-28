@@ -96,6 +96,7 @@ import VoiceRecorder from "../../components/Chat/VoiceRecorder";
 import useChatReading from "../../components/Chat/useChatReading";
 import ChatExplorer from "../../components/Chat/ChatExplorer";
 import { chatRequest } from "../../service/chatExtras";
+import PhotoReview from "../../components/Chat/PhotoReview";
 import ImageViewer from "../../components/ImageViewer";
 import ComposerActionButton from "../../components/Chat/ComposerActionButton";
 import ChatActionSheet from "../../components/Chat/ChatActionSheet";
@@ -403,6 +404,7 @@ export default function ChatPage({ route }) {
   // Tapping a photo opens it full screen. The resolved uri is carried alongside
   // the message because ChatImage may be showing a local or cached file rather
   // than message.content, and the viewer should show exactly what the bubble did.
+  const [photoSelection, setPhotoSelection] = useState(null);
   const [imageViewer, setImageViewer] = useState({ visible: false, message: null, uri: null });
   // The full emoji palette, opened from the "+" on the long-press menu.
   const [emojiPicker, setEmojiPicker] = useState({ visible: false, message: null });
@@ -1665,6 +1667,7 @@ export default function ChatPage({ route }) {
         return;
       case "image":
         await sendImageAsset(message.localPreviewUri || message.content, quoted, {
+          albumId: message.albumId,
           uploadedUrl: message.uploadedObjectKey || null,
         });
         return;
@@ -2098,17 +2101,8 @@ export default function ChatPage({ route }) {
 
     if (result.canceled) return;
 
-    // Photos sent while replying: the first quotes the message the words would
-    // have, the rest follow it. One after another, so they land in the order picked.
-    const quoted = replyingTo;
-    setReplyingTo(null);
-    const uris = (result.assets || [])
-      .map((asset) => asset?.uri)
-      .filter(Boolean)
-      .slice(0, MAX_PHOTOS_PER_SEND);
-    for (let index = 0; index < uris.length; index += 1) {
-      await sendImageAsset(uris[index], index === 0 ? quoted : null);
-    }
+    const photos = result.assets?.filter(asset => asset.uri).slice(0, MAX_PHOTOS_PER_SEND);
+    if (photos?.length) setPhotoSelection(photos);
   };
 
   const takeAndSendPhoto = async () => {
@@ -2120,14 +2114,10 @@ export default function ChatPage({ route }) {
       showAlert(i18n.t("error"), i18n.t("needCameraAccess"));
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85 });
+    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
     if (result.canceled) return;
 
-    const uri = result.assets?.[0]?.uri;
-    if (!uri) return;
-    const quoted = replyingTo;
-    setReplyingTo(null);
-    await sendImageAsset(uri, quoted);
+    if (result.assets?.[0]?.uri) setPhotoSelection([result.assets[0]]);
   };
 
   /**
@@ -2135,8 +2125,8 @@ export default function ChatPage({ route }) {
    * then the message naming the uploaded object. `uploadedUrl` skips the upload
    * when a resend already has one.
    */
-  const sendImageAsset = async (imageUri, quoted = null, { uploadedUrl: alreadyUploaded = null } = {}) => {
-    if (!imageUri || !currentUser?.id || !conversationId || !conversationType) return;
+  const sendImageAsset = async (imageUri, quoted = null, { uploadedUrl: alreadyUploaded = null, albumId = null } = {}) => {
+    if (messagingBlocked || !imageUri || !currentUser?.id || !conversationId || !conversationType) return;
     const localId = `local-img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const createdAt = new Date().toISOString();
 
@@ -2152,6 +2142,7 @@ export default function ChatPage({ route }) {
       senderId: currentUser.id,
       recipientIds: participants.map((p) => p.id).filter((id) => id !== currentUser.id),
       type: "image",
+      albumId,
       deliveryStatus: {},
       createdAt,
       timestamp: createdAt,
@@ -2185,6 +2176,7 @@ export default function ChatPage({ route }) {
         senderId: currentUser.id,
         recipientIds: participants.map((p) => p.id).filter((id) => id !== currentUser.id),
         type: "image",
+        albumId,
         deliveryStatus: {},
         createdAt,
         clientMessageId: localId,
@@ -2212,7 +2204,7 @@ export default function ChatPage({ route }) {
         )
       );
       clearAckTimeout(localId);
-      showAlert("Error", "Image failed to send");
+      showAlert(i18n.t("error"), i18n.t("photoSendFailed"));
     }
   };
 
@@ -3912,6 +3904,16 @@ export default function ChatPage({ route }) {
           </View>
         </View>
       </Modal>
+      {photoSelection && <PhotoReview assets={photoSelection} onCancel={() => setPhotoSelection(null)}
+        onSend={async (uri, albumId, index, caption) => {
+          if (index === 0) {
+            if (windowRows) jumpToEnd();
+            setReplyingTo(null);
+          }
+          await sendImageAsset(uri, index === 0 ? replyingTo : null, { albumId });
+          // A regular text message keeps captions visible and searchable on older clients too.
+          if (caption) await sendTextMessage(caption);
+        }} />}
       {searchKind && <ChatExplorer initialKind={searchKind} conversationId={conversationId}
         conversationType={conversationType} language={language} resolveUri={resolveImageUrl}
         onClose={() => setSearchKind(null)} onJump={scrollToMessage} />}

@@ -1,4 +1,9 @@
 {
+  "movePhotoLeft": "向前移动",
+  "movePhotoRight": "向后移动",
+  "photoCaption": "添加说明，作为下一条文字消息发送",
+  "photoOriginal": "原图",
+  "photoSendFailed": "图片未发出，可点按重试。",
   "chatHoldMention": "长按即可 @ 这位成员",
   "chatEditing": "正在编辑消息",
   "chatUnreadLine": "以下是未读消息",

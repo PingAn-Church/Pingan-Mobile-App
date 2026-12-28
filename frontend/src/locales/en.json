@@ -1,4 +1,9 @@
 {
+  "movePhotoLeft": "Move left",
+  "movePhotoRight": "Move right",
+  "photoCaption": "Add a caption as a follow-up message",
+  "photoOriginal": "Original quality",
+  "photoSendFailed": "Photo failed to send. Tap it to retry.",
   "chatHoldMention": "Hold to mention this person",
   "chatEditing": "Editing message",
   "chatUnreadLine": "New messages",
