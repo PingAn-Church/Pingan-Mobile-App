@@ -1,4 +1,9 @@
 {
+  "quizIncomplete": "Unanswered questions",
+  "quizCheckAnswers": "You still have %{count} unfinished. You can return to the first one before submitting.",
+  "reviewUnanswered": "Review",
+  "submitAnyway": "Submit anyway",
+  "startLearning": "Start learning",
   "eventStartTime": "Start time",
   "eventEndTime": "End time",
   "promoteGroupMember": "Make admin",

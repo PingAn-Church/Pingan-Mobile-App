@@ -7,7 +7,7 @@ import {
   TextInput,
   ActivityIndicator,
 } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Colors } from "@/constants";
@@ -19,6 +19,8 @@ import {
   type QuizResult,
   type QuizQuestion,
 } from "@/services/quizService";
+import { confirmAction } from "../../utils/confirmAction";
+import { unansweredQuestions } from "../utils/learningProgress";
 import MatchingQuestion, { type MatchPair } from "./components/MatchingQuestion";
 import i18n from "../../../i18n";
 
@@ -27,6 +29,8 @@ export default function QuizScreen() {
   const route = useRoute<any>();
   const quizId = String(route.params?.quizId ?? "");
 
+  const scrollRef = React.useRef<KeyboardAwareScrollViewRef>(null);
+  const questionOffsets = React.useRef<Record<string, number>>({});
   const [quiz, setQuiz] = useState<QuizDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, any>>({});
@@ -66,7 +70,22 @@ export default function QuizScreen() {
     setAnswers((a) => ({ ...a, [qid]: pairs }));
 
   const handleSubmit = async () => {
-    if (!quiz) return;
+    if (!quiz || submitting) return;
+    const unfinished = unansweredQuestions(quiz.questions, answers);
+    if (unfinished.length) {
+      const confirmed = await confirmAction({
+        title: i18n.t("quizIncomplete"),
+        message: i18n.t("quizCheckAnswers", { count: unfinished.length }),
+        confirmText: i18n.t("submitAnyway"),
+        cancelText: i18n.t("reviewUnanswered"),
+        destructive: false,
+      });
+      if (!confirmed) {
+        const y = questionOffsets.current[unfinished[0].id] ?? 0;
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+        return;
+      }
+    }
     const payload = quiz.questions.map((q) => ({
       questionId: q.id,
       answer:
@@ -172,6 +191,7 @@ export default function QuizScreen() {
     // focus; keyboardShouldPersistTaps lets the next option or Submit register on
     // the first tap instead of being eaten by the dismiss.
     <KeyboardAwareScrollView
+      ref={scrollRef}
       style={styles.container}
       contentContainerStyle={{ padding: 18, paddingBottom: 60 }}
       bottomOffset={24}
@@ -181,7 +201,10 @@ export default function QuizScreen() {
       <Text style={styles.muted}>{i18n.t("passMark", { score: quiz.passingScore })}</Text>
 
       {quiz.questions.map((q, idx) => (
-        <View key={q.id} style={styles.question}>
+        <View
+          key={q.id} style={styles.question}
+          onLayout={(event) => { questionOffsets.current[q.id] = event.nativeEvent.layout.y; }}
+        >
           <Text style={styles.questionText}>
             {idx + 1}. {q.question}
           </Text>

@@ -1,4 +1,9 @@
 {
+  "quizIncomplete": "有题目未完成",
+  "quizCheckAnswers": "还有 %{count} 道题未完成。可以返回第一道未完成的题目检查。",
+  "reviewUnanswered": "返回检查",
+  "submitAnyway": "仍然提交",
+  "startLearning": "开始学习",
   "eventStartTime": "开始时间",
   "eventEndTime": "结束时间",
   "promoteGroupMember": "设为群管理员",
