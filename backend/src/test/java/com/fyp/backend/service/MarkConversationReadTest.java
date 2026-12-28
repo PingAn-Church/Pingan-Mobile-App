@@ -83,6 +83,22 @@ class MarkConversationReadTest {
     }
 
     @Test
+    void partialReadMustBelongToThisChatAndCannotMarkTheNewerTail() {
+        when(privateConversationRepository.findById(7L))
+                .thenReturn(Optional.of(privateChat(7L, user(1L), user(2L))));
+        when(messageRepository.existsByIdAndConversationId(39L, 7L)).thenReturn(false);
+        assertThrows(IllegalArgumentException.class, () -> chatService.markThrough(1L, 7L, "private", 39L));
+        verifyNoInteractions(deliveryStatusRepository, conversationReadStateService);
+
+        when(messageRepository.existsByIdAndConversationId(40L, 7L)).thenReturn(true);
+        when(messageRepository.countUnread(7L, 1L)).thenReturn(3L);
+        assertEquals(3, chatService.markThrough(1L, 7L, "private", 40L));
+        verify(conversationReadStateService).advanceTo(7L, 1L, 40L);
+        verify(deliveryStatusRepository).markThrough(7L, 1L, 40L);
+        verify(deliveryStatusRepository, never()).markConversationRead(anyLong(), anyLong());
+    }
+
+    @Test
     void readingAGroupMovesTheWatermarkAndWritesNoReceipts() {
         when(groupConversationRepository.findById(42L))
                 .thenReturn(Optional.of(group(42L, user(1L), user(2L))));
