@@ -543,7 +543,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
       <UserProvider>
         <AuthProvider>
-        <NotificationProvider>
+        <NotificationProvider navigationRef={navigationRef}>
           <LanguageProvider>
             <AppUpdateProvider>
             <AdminAlertProvider>
