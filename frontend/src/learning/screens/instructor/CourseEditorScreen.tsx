@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
@@ -571,7 +572,8 @@ export default function CourseEditorScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 18, paddingBottom: 60 }}>
+    <KeyboardAwareScrollView style={styles.container} contentContainerStyle={{ padding: 18, paddingBottom: 60 }}
+      keyboardShouldPersistTaps="handled" bottomOffset={60}>
       <Text style={styles.label}>{i18n.t("titleLabel")}</Text>
       <TextInput style={styles.input} value={title} onChangeText={setTitle} placeholder={i18n.t("courseTitlePlaceholder")} placeholderTextColor={Colors.textMuted} />
 
@@ -586,7 +588,7 @@ export default function CourseEditorScreen() {
       />
 
       <Text style={styles.label}>{i18n.t("category")}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
         {[{ id: "general", name: "General" }, ...categories.map((c) => ({ id: c.id, name: c.name }))]
           .filter((c, i, arr) => arr.findIndex((x) => x.name === c.name) === i)
           .map((c) => {
@@ -601,6 +603,8 @@ export default function CourseEditorScreen() {
               </TouchableOpacity>
             );
           })}
+      </ScrollView>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
         <TouchableOpacity
           style={[styles.chip, styles.chipNew]}
           onPress={() => setCategoryModal({ visible: true, name: "", color: CATEGORY_COLORS[0] })}
@@ -614,8 +618,9 @@ export default function CourseEditorScreen() {
           accessibilityLabel={i18n.t("manageCategories")}
         >
           <Ionicons name="settings-outline" size={15} color={Colors.textSecondary} />
+          <Text style={styles.chipText}>{i18n.t("manageCategories")}</Text>
         </TouchableOpacity>
-      </ScrollView>
+      </View>
 
       <View style={styles.row2}>
         <View style={{ flex: 1 }}>
@@ -1030,7 +1035,7 @@ export default function CourseEditorScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -1049,15 +1054,15 @@ const styles = StyleSheet.create({
   multiline: { minHeight: 80, textAlignVertical: "top" },
   row2: { flexDirection: "row", gap: 12 },
   coverPreview: { width: "100%", aspectRatio: 2, borderRadius: 10, marginBottom: 10, backgroundColor: Colors.backgroundGray },
-  coverRow: { flexDirection: "row", alignItems: "center", gap: 18, marginBottom: 6 },
+  coverRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 18, marginBottom: 6 },
   coverBtn: { flexDirection: "row", alignItems: "center", gap: 5 },
   coverBtnText: { color: Colors.secondary, fontWeight: "600", fontSize: 13 },
   switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginVertical: 6 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: Colors.backgroundGray, marginRight: 8 },
   chipActive: { backgroundColor: Colors.secondary },
   chipNew: { flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "transparent", borderWidth: 1, borderColor: Colors.secondary },
-  chipManage: { alignItems: "center", justifyContent: "center", backgroundColor: "transparent", borderWidth: 1, borderStyle: "dashed", borderColor: Colors.textSecondary, paddingHorizontal: 12 },
-  chipText: { color: Colors.textSecondary, fontWeight: "600" },
+  chipManage: { flexDirection: "row", maxWidth: "100%", gap: 6, alignItems: "center", justifyContent: "center", backgroundColor: "transparent", borderWidth: 1, borderStyle: "dashed", borderColor: Colors.textSecondary, paddingHorizontal: 12 },
+  chipText: { flexShrink: 1, color: Colors.textSecondary, fontWeight: "600" },
   chipTextActive: { color: Colors.white },
   catDot: { width: 14, height: 14, borderRadius: 7 },
   catDefaultTag: { color: Colors.textMuted, fontSize: 12, fontStyle: "italic" },
