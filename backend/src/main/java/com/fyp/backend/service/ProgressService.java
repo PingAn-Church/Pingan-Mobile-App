@@ -143,7 +143,7 @@ public class ProgressService {
         certificateService.issueForCompletion(userId, courseId);
         String title = courseRepository.findById(courseId).map(c -> c.getTitle()).orElse("your course");
         pushNotificationService.notifyLearningEvent(userId,
-                "push.learning.courseCompleted.title", "push.learning.courseCompleted.body", title);
+                "courseCompleted", courseId, title);
         achievementService.evaluate(userId, courseId);
     }
 

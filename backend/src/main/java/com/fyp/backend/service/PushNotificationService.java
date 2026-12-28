@@ -158,16 +158,17 @@ public class PushNotificationService {
     /**
      * Sends a learning-related push (enrolment, quiz result, course completion,
      * achievement, goal) to a single user, reusing the Expo delivery path.
-     * Titles and bodies are message-bundle keys, resolved into the recipient's
+     * The event selects the message-bundle keys, resolved into the recipient's
      * language. Best-effort: any delivery failure is swallowed so it never
      * breaks the learning flow that triggered it.
      */
-    public void notifyLearningEvent(Long userId, String titleKey, String bodyKey, Object... bodyArgs) {
+    public void notifyLearningEvent(Long userId, String event, Long targetId, Object... bodyArgs) {
         if (userId == null) return;
         try {
-            sendPushNotification(List.of(userId),
-                    pushMessages.text(bodyKey, bodyArgs), pushMessages.text(titleKey),
-                    null, "learning");
+            String key = "push.learning." + event;
+            fanOut(List.of(userId),
+                    pushMessages.text(key + ".body", bodyArgs), pushMessages.text(key + ".title"),
+                    null, "learning", Map.of("learningEvent", event, "targetId", targetId.toString()));
         } catch (Exception ignored) {
             // best-effort notification; never disrupt the originating action
         }
@@ -179,13 +180,13 @@ public class PushNotificationService {
      * it just opens the app. Applications from before ownership was recorded
      * have no user, and there is nobody to tell. Best-effort, like the rest.
      */
-    public void notifyApplicationStatus(Long userId, FormApplicationStatus status) {
+    public void notifyApplicationStatus(Long userId, Long applicationId, FormApplicationStatus status) {
         if (userId == null || status == null) return;
         try {
-            sendPushNotification(List.of(userId),
+            fanOut(List.of(userId),
                     pushMessages.text("push.application.status." + status.name()),
                     pushMessages.text("push.application.title"),
-                    null, APPLICATION_UPDATE_TYPE);
+                    null, APPLICATION_UPDATE_TYPE, Map.of("applicationId", applicationId.toString()));
         } catch (Exception ignored) {
             // best-effort notification; never disrupt the admin's update
         }
@@ -232,8 +233,8 @@ public class PushNotificationService {
             LocalizedText body = language ->
                     pushMessages.get(language, "push.admin.newMember.body", name.render(language));
 
-            sendPushNotification(admins, body, pushMessages.text("push.admin.newMember.title"),
-                    null, NEW_MEMBER_TYPE);
+            fanOut(admins, body, pushMessages.text("push.admin.newMember.title"),
+                    null, NEW_MEMBER_TYPE, Map.of("memberId", newMember.getId().toString()));
         } catch (Exception ignored) {
             // best-effort notification; never disrupt the originating action
         }
@@ -274,10 +275,8 @@ public class PushNotificationService {
                 String localizedTitle = title == null ? "" : title.render(language);
                 for (PushToken token : tokens) {
                     Map<String, Object> payload = buildPayload(token.getToken(), localizedBody, localizedTitle,
-                            null, EVENT_REMINDER_TYPE, null, null, token.getDeviceType());
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> data = (Map<String, Object>) payload.get("data");
-                    data.put("eventId", String.valueOf(eventId));
+                            null, EVENT_REMINDER_TYPE, null, token.getDeviceType(), userId,
+                            Map.of("eventId", eventId.toString()));
                     payloads.add(payload);
                 }
             }
@@ -298,7 +297,7 @@ public class PushNotificationService {
      * rendered against the language their device last reported.
      */
     public void sendPushNotification(List<Long> recipientIds, LocalizedText message, LocalizedText title, Long conversationId, String conversationType) {
-        fanOut(recipientIds, message, title, conversationId, conversationType, null, true);
+        fanOut(recipientIds, message, title, conversationId, conversationType, Map.of());
     }
 
     /**
@@ -311,10 +310,8 @@ public class PushNotificationService {
      * through the queue instead must be traffic only verified members should see.
      */
     private void fanOut(List<Long> recipientIds, LocalizedText message, LocalizedText title,
-            Long conversationId, String conversationType, Long threadId, boolean respectMute) {
-        List<Long> targets = respectMute
-                ? filterMutedRecipients(recipientIds, conversationId, conversationType)
-                : recipientIds;
+            Long conversationId, String conversationType, Map<String, String> target) {
+        List<Long> targets = filterMutedRecipients(recipientIds, conversationId, conversationType);
 
         for (Long userId : targets) {
             List<PushToken> tokens = pushTokenRepository.findByUserId(userId);
@@ -333,7 +330,7 @@ public class PushNotificationService {
                 // Only send notification if the token is active
                 if (token.isActive()) {
                     sendPushToDevice(token.getToken(), localizedBody, localizedTitle, conversationId, conversationType,
-                            threadId, badge, token.getDeviceType());
+                            badge, token.getDeviceType(), userId, target);
                 }
             }
         }
@@ -348,6 +345,12 @@ public class PushNotificationService {
     public void sendQueuedBatch(List<Long> recipientIds, LocalizedText message,
             LocalizedText title, Long conversationId, String conversationType,
             Long threadId, boolean respectMute) {
+        sendQueuedBatch(recipientIds, message, title, conversationId, conversationType, threadId, respectMute, null);
+    }
+
+    public void sendQueuedBatch(List<Long> recipientIds, LocalizedText message,
+            LocalizedText title, Long conversationId, String conversationType,
+            Long threadId, boolean respectMute, Long targetId) {
         if (recipientIds == null || recipientIds.isEmpty()) return;
 
         List<Long> targets = respectMute
@@ -366,6 +369,10 @@ public class PushNotificationService {
                         .add(token));
 
         List<Map<String, Object>> payloads = new ArrayList<>();
+        Map<String, String> target = new LinkedHashMap<>();
+        if (threadId != null) target.put("threadId", threadId.toString());
+        if (targetId != null) target.put(threadId == null ? "messageId" : "replyId", targetId.toString());
+
         for (Long userId : targets) {
             User user = users.get(userId);
             List<PushToken> tokens = tokensByUser.getOrDefault(userId, List.of());
@@ -378,7 +385,7 @@ public class PushNotificationService {
 
             for (PushToken token : tokens) {
                 payloads.add(buildPayload(token.getToken(), localizedBody, localizedTitle,
-                        conversationId, conversationType, threadId, badge, token.getDeviceType()));
+                        conversationId, conversationType, badge, token.getDeviceType(), userId, target));
             }
         }
 
@@ -520,9 +527,9 @@ public class PushNotificationService {
      * message count.
      */
     private void sendPushToDevice(String token, String message, String title, Long conversationId,
-            String conversationType, Long threadId, Integer badge, String deviceType) {
+            String conversationType, Integer badge, String deviceType, Long userId, Map<String, String> target) {
         Map<String, Object> payload = buildPayload(token, message, title, conversationId,
-                conversationType, threadId, badge, deviceType);
+                conversationType, badge, deviceType, userId, target);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON); // UTF-8 by definition
@@ -537,22 +544,18 @@ public class PushNotificationService {
     }
 
     private Map<String, Object> buildPayload(String token, String message, String title,
-            Long conversationId, String conversationType, Long threadId,
-            Integer badge, String deviceType) {
+            Long conversationId, String conversationType, Integer badge, String deviceType,
+            Long userId, Map<String, String> target) {
         // conversationId is absent for learning and topic pushes; omit the key
         // rather than shipping the literal string "null" the concatenated payload
         // produced.
-        Map<String, Object> data = new LinkedHashMap<>();
+        Map<String, Object> data = new LinkedHashMap<>(target);
+        data.put("recipientId", userId.toString());
         if (conversationId != null) {
             data.put("conversationId", String.valueOf(conversationId));
         }
         if (conversationType != null) {
             data.put("conversationType", conversationType);
-        }
-        // Its own key, never conversationId; older builds treat any conversationId
-        // as a chat route.
-        if (threadId != null) {
-            data.put("threadId", String.valueOf(threadId));
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();

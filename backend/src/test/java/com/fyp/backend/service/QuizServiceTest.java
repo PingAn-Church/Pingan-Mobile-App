@@ -75,7 +75,11 @@ class QuizServiceTest {
         quiz.setMaxAttempts(null);
         when(quizRepository.findById(QUIZ)).thenReturn(Optional.of(quiz));
         when(attemptRepository.countByUserIdAndQuizId(USER, QUIZ)).thenReturn(0L);
-        when(attemptRepository.save(any(QuizAttempt.class))).thenAnswer(i -> i.getArgument(0));
+        when(attemptRepository.save(any(QuizAttempt.class))).thenAnswer(i -> {
+            QuizAttempt saved = i.getArgument(0);
+            saved.setId(901L);
+            return saved;
+        });
     }
 
     private QuizQuestion question(long id, String type, String correctAnswer) {
@@ -160,8 +164,7 @@ class QuizServiceTest {
 
         // The course instructor is asked to review the held answers.
         verify(pushNotificationService).notifyLearningEvent(eq(INSTRUCTOR),
-                eq("push.learning.answersToReview.title"),
-                eq("push.learning.answersToReview.body"),
+                eq("answersToReview"), eq(901L),
                 any());
     }
 

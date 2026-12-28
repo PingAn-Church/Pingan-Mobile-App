@@ -121,7 +121,7 @@ class FormApplicationServiceTest {
         assertEquals("We will call you this week.", updated.adminNote());
         assertNotNull(updated.updatedAt());
         assertEquals(9L, application.getHandledBy());
-        verify(pushNotificationService).notifyApplicationStatus(42L, FormApplicationStatus.IN_PROGRESS);
+        verify(pushNotificationService).notifyApplicationStatus(42L, 7L, FormApplicationStatus.IN_PROGRESS);
     }
 
     @Test
@@ -132,7 +132,7 @@ class FormApplicationServiceTest {
 
         service.updateStatus(9L, 7L, new FormApplicationStatusUpdate("COMPLETED", "Done"));
 
-        verify(pushNotificationService, never()).notifyApplicationStatus(any(), any());
+        verify(pushNotificationService, never()).notifyApplicationStatus(any(), any(), any());
         assertNull(application.getUpdatedAt());
     }
 

@@ -64,7 +64,7 @@ public class EnrollmentService {
             course.setStudentCount((course.getStudentCount() == null ? 0 : course.getStudentCount()) + 1);
             courseRepository.save(course);
             pushNotificationService.notifyLearningEvent(userId,
-                    "push.learning.enrolled.title", "push.learning.enrolled.body", course.getTitle());
+                    "enrolled", course.getId(), course.getTitle());
         }
 
         List<CourseSection> sections = sectionRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
@@ -230,7 +230,7 @@ public class EnrollmentService {
             certificateService.issueForCompletion(userId, courseId);
             String title = courseRepository.findById(courseId).map(Course::getTitle).orElse("your course");
             pushNotificationService.notifyLearningEvent(userId,
-                    "push.learning.courseCompleted.title", "push.learning.courseCompleted.body", title);
+                    "courseCompleted", courseId, title);
         }
 
         Map<String, Object> data = new LinkedHashMap<>();

@@ -114,7 +114,7 @@ public class GoalService {
             });
         }
         pushNotificationService.notifyLearningEvent(userId,
-                "push.learning.goalReached.title", "push.learning.goalReached.body", g.getLabel());
+                "goalReached", g.getId(), g.getLabel());
     }
 
     // ---- queries / mutations -------------------------------------------

@@ -72,7 +72,7 @@ class PushLocalizationTest {
     void learningPushIsWrittenInTheRecipientsLanguage() {
         device(1L, "zh");
         pushNotificationService.notifyLearningEvent(1L,
-                "push.learning.enrolled.title", "push.learning.enrolled.body", "Prayer 101");
+                "enrolled", 18L, "Prayer 101");
 
         HttpEntity<?> push = capturedPushes(1).get(0);
         assertEquals("报名成功", field(push, "title"));
@@ -83,7 +83,7 @@ class PushLocalizationTest {
     void englishRecipientKeepsTheEnglishWording() {
         device(1L, "en");
         pushNotificationService.notifyLearningEvent(1L,
-                "push.learning.enrolled.title", "push.learning.enrolled.body", "Prayer 101");
+                "enrolled", 18L, "Prayer 101");
 
         HttpEntity<?> push = capturedPushes(1).get(0);
         assertEquals("Enrolled", field(push, "title"));
@@ -94,7 +94,7 @@ class PushLocalizationTest {
     void recipientWhoNeverReportedALanguageFallsBackToEnglish() {
         device(1L, null);
         pushNotificationService.notifyLearningEvent(1L,
-                "push.learning.goalReached.title", "push.learning.goalReached.body", "Read daily");
+                "goalReached", 18L, "Read daily");
 
         HttpEntity<?> push = capturedPushes(1).get(0);
         assertEquals("Goal reached", field(push, "title"));

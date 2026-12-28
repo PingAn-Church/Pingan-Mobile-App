@@ -146,10 +146,11 @@ public class ThreadReplyService {
 
             LocalizedText title = pushMessages.literal(thread.getTitle());
             Long threadId = thread.getId();
+            Long replyId = reply.getId();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    fanoutPublisher.publishTopic(subscribers, title, body, threadId);
+                    fanoutPublisher.publishTopic(subscribers, title, body, threadId, replyId);
                 }
             });
         } catch (Exception ignored) {

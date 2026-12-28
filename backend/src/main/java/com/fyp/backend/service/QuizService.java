@@ -198,7 +198,7 @@ public class QuizService {
         if (isPassed) {
             try {
                 pushNotificationService.notifyLearningEvent(userId,
-                        "push.learning.quizPassed.title", "push.learning.quizPassed.body",
+                        "quizPassed", quiz.getId(),
                         String.valueOf(score), quiz.getTitle());
                 achievementService.evaluate(userId, quiz.getCourseId());
             } catch (Exception e) {
@@ -207,7 +207,7 @@ public class QuizService {
         }
         if (hasShortAnswer) {
             try {
-                notifyInstructorOfPendingReview(quiz);
+                notifyInstructorOfPendingReview(quiz, attempt.getId());
             } catch (Exception e) {
                 log.warn("Instructor review notification failed for quiz {}: {}", quizId, e.getMessage());
             }
@@ -238,11 +238,11 @@ public class QuizService {
         return response;
     }
 
-    private void notifyInstructorOfPendingReview(CourseQuiz quiz) {
+    private void notifyInstructorOfPendingReview(CourseQuiz quiz, Long attemptId) {
         Course course = courseRepository.findById(quiz.getCourseId()).orElse(null);
         if (course == null || course.getInstructorId() == null) return;
         pushNotificationService.notifyLearningEvent(course.getInstructorId(),
-                "push.learning.answersToReview.title", "push.learning.answersToReview.body", quiz.getTitle());
+                "answersToReview", attemptId, quiz.getTitle());
     }
 
     public Map<String, Object> getQuizResults(Long quizId, Long userId) {

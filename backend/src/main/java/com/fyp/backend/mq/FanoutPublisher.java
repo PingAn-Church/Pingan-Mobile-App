@@ -39,9 +39,9 @@ public class FanoutPublisher {
                 .build());
 
         publishPushBatches(plainRecipients, title, body,
-                message.getConversationId(), message.getConversationType(), null, true);
+                message.getConversationId(), message.getConversationType(), null, true, message.getMessageId());
         publishPushBatches(mentionedRecipients, title, mentionedBody,
-                message.getConversationId(), message.getConversationType(), null, false);
+                message.getConversationId(), message.getConversationType(), null, false, message.getMessageId());
     }
 
     /**
@@ -59,13 +59,13 @@ public class FanoutPublisher {
     }
 
     public void publishTopic(List<Long> recipients, LocalizedText title,
-            LocalizedText body, Long threadId) {
-        publishPushBatches(recipients, title, body, null, "thread", threadId, false);
+            LocalizedText body, Long threadId, Long replyId) {
+        publishPushBatches(recipients, title, body, null, "thread", threadId, false, replyId);
     }
 
     private void publishPushBatches(List<Long> recipients, LocalizedText title,
             LocalizedText body, Long conversationId, String conversationType,
-            Long threadId, boolean respectMute) {
+            Long threadId, boolean respectMute, Long targetId) {
         if (recipients == null || recipients.isEmpty()) return;
 
         for (int from = 0; from < recipients.size(); from += RECIPIENT_BATCH_SIZE) {
@@ -80,6 +80,7 @@ public class FanoutPublisher {
                     .conversationId(conversationId)
                     .conversationType(conversationType)
                     .threadId(threadId)
+                    .targetId(targetId)
                     .respectMute(respectMute)
                     .build());
         }

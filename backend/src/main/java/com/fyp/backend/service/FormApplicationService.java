@@ -106,7 +106,7 @@ public class FormApplicationService {
         FormApplication saved = repository.save(application);
 
         if (changed) {
-            pushNotificationService.notifyApplicationStatus(saved.getUserId(), status);
+            pushNotificationService.notifyApplicationStatus(saved.getUserId(), saved.getId(), status);
         }
         return FormApplicationDto.of(saved);
     }
