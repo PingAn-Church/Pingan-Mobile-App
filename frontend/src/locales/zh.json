@@ -18,7 +18,7 @@
 
   "verificationCodeTitle": "验证您的邮箱",
   "verificationCodeSubtitle": "请输入我们发送至以下邮箱的验证码：",
-  "enterVerificationCode": "输入验证码",
+  "enterVerificationCode": "6 位验证码",
   "verify": "验证",
   "verifying": "验证中…",
   "resendCode": "重新发送验证码",

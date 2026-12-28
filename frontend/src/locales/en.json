@@ -18,7 +18,7 @@
 
   "verificationCodeTitle": "Verify your email",
   "verificationCodeSubtitle": "Enter the code we sent to",
-  "enterVerificationCode": "Verification Code",
+  "enterVerificationCode": "6-digit code",
   "verify": "Verify",
   "verifying": "Verifying...",
   "resendCode": "Resend code",
@@ -248,7 +248,7 @@
   "changePassword": "Change Password",
   "currentPassword": "Current Password",
   "newPassword": "New Password",
-  "confirmNewPassword": "Confirm New Password",
+  "confirmNewPassword": "Confirm Password",
   "passwordMatch": "New passwords must match.",
   "updatePassword": "Update Password",
   "updatePasswordSuccess": "Password updated successfully.",
