@@ -779,5 +779,6 @@
   "giftAssessmentPrivacyMessage": "Your privacy matters. This assessment does not ask for or collect personally identifiable information in your answers. Your individual choices are used only during this attempt to calculate your scores and are not stored long term. Only the final gift scores are saved; for guests, the result stays in this device's cache. Please answer honestly based on your own experience.",
   "playVoiceMessage": "Play voice message",
   "pauseVoiceMessage": "Pause voice message",
-  "resetZoom": "Reset zoom"
+  "resetZoom": "Reset zoom",
+  "holdToRecordVoice": "Hold to record a voice message"
 }

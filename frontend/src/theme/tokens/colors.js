@@ -53,6 +53,31 @@ export const colors = {
     composerInput: "#E7E7EA", // the message box in the chat composer: a filled input on the grey composer bar
     voiceCardSent: "rgba(255,255,255,0.14)", // faint panel behind the voice player in your own (primary) bubble
     translationDivider: "rgba(0,0,0,0.1)", // line above a translation inside a bubble: a darker tint of either bubble
+    // Voice recorder: mic button, "Recording" badge and the preview pop-up (components/Chat/VoiceRecorder).
+    // The recording state itself uses `danger`.
+    recorder: {
+      micButton: "#D7D9E0", // grey mic button when not recording
+      micButtonBorder: "#C5C8D1",
+      pulse: "rgba(255, 59, 48, 0.16)", // pale red ring around the mic while recording
+      pulseBorder: "rgba(255, 59, 48, 0.45)",
+      badge: "rgba(28, 28, 30, 0.92)", // dark "Recording 0:05 / 3:00" pill
+      badgeBorder: "rgba(255,255,255,0.2)",
+      recordDot: "#FF453A", // red dot in that pill
+      backdrop: "rgba(15, 23, 42, 0.28)", // dim behind the preview
+      previewBorder: "#E9EDF3",
+      ink: "#0F172A", // preview title, and its card shadow
+      playbackPanel: "#F8FAFD", // panel holding play button, waveform and length
+      playbackPanelBorder: "#E5EAF2",
+      playButton: "#ECF3FF",
+      playIcon: "#0B5FFF",
+      accent: "#0A5AF6", // played bars and the Send button
+      waveInactive: "#CFD7E4",
+      duration: "#5B6778",
+      cancelButton: "#F4F6FA",
+      cancelButtonBorder: "#E4E8EF",
+      cancelText: "#1F2937",
+      hint: "#7A8699", // "Tap play to preview"
+    },
     // Voice message player (components/Chat/VoicePlayer)
     voice: {
       accent: "#0A84FF", // play button, played part of the waveform and current time (other people's messages); play icon in your own
