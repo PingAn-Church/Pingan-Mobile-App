@@ -49,8 +49,9 @@ public class FormApplicationController {
     public ResponseEntity<Map<String, Object>> getMyApplications(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(paged(formApplicationService.findMine(currentUserId(authorization), page, size)));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) Long focusId) {
+        return ResponseEntity.ok(paged(formApplicationService.findMine(currentUserId(authorization), page, size, focusId)));
     }
 
     // Get applications — personal data, admins only; paginated, newest-first.

@@ -62,7 +62,7 @@ class FormApplicationControllerSecurityTest {
     @WithMockUser
     void memberSeesOnlyTheirOwnListAndCannotActAsAdmin() throws Exception {
         when(userService.getUserIdFromToken(any())).thenReturn(42L);
-        when(formApplicationService.findMine(eq(42L), anyInt(), anyInt())).thenReturn(new PageImpl<>(List.of(
+        when(formApplicationService.findMine(eq(42L), anyInt(), anyInt(), any())).thenReturn(new PageImpl<>(List.of(
                 new FormApplicationDto(7L, "81234567", "VENUE_USE", "Hall", null, "PENDING", null, null))));
 
         mockMvc.perform(get("/api/applications/mine"))
@@ -70,6 +70,10 @@ class FormApplicationControllerSecurityTest {
                 .andExpect(jsonPath("$.data[0].id").value(7))
                 .andExpect(jsonPath("$.data[0].status").value("PENDING"))
                 .andExpect(jsonPath("$.pagination.hasMore").value(false));
+
+        mockMvc.perform(get("/api/applications/mine").param("focusId", "7"))
+                .andExpect(status().isOk());
+        verify(formApplicationService).findMine(42L, 0, 20, 7L);
 
         mockMvc.perform(get("/api/applications")).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/applications/7")).andExpect(status().isForbidden());

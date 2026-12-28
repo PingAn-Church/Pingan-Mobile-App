@@ -62,8 +62,9 @@ public class FormApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public Page<FormApplicationDto> findMine(Long userId, int page, int size) {
-        return repository.findByUserId(userId, pageRequest(page, size)).map(FormApplicationDto::of);
+    public Page<FormApplicationDto> findMine(Long userId, int page, int size, Long focusId) {
+        PageRequest request = PageRequest.of(Pagination.clampPage(page), Pagination.clampSize(size));
+        return repository.findMine(userId, focusId, request).map(FormApplicationDto::of);
     }
 
     @Transactional(readOnly = true)

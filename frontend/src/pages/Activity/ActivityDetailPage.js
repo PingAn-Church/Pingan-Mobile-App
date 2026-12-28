@@ -33,7 +33,7 @@ export default function ActivityDetailPage() {
 
   useEffect(() => {
     if (!user) return;
-    console.log("user id:", user.id ? user.id : "null");
+    let active = true;
 
     navigation.setOptions({
       headerBackTitle: i18n.t("back"),
@@ -41,12 +41,13 @@ export default function ActivityDetailPage() {
 
     const fetchEventDetails = async () => {
       const data = await getEventById(eventId);
-      console.log("event: ", data);
-      setEvent(data);
+      if (!active) return;
+      setEvent(data?.error ? null : data);
       setLoading(false);
     };
 
     fetchEventDetails();
+    return () => { active = false; };
   }, [eventId, user, language]);
 
   const convertToDateTime = (dateString, timeString) => {
@@ -177,11 +178,6 @@ export default function ActivityDetailPage() {
       <Text style={styles.title}>{event.title}</Text>
 
       <View style={styles.infoContainer}>
-        <FontAwesome name="info-circle" size={30} color="#007AFF" />
-        <RichText style={styles.description}>{event.description}</RichText>
-      </View>
-
-      <View style={styles.infoContainer}>
         <Ionicons name="calendar-outline" size={30} color="#007AFF" />
         <Text style={styles.detail}>
           {event.date} | {event.startTime + " - " + event.endTime}
@@ -220,6 +216,13 @@ export default function ActivityDetailPage() {
       )}
 
       <EventRegistrationPanel eventId={eventId} />
+
+      {!!event.description && (
+        <View style={styles.infoContainer}>
+          <FontAwesome name="info-circle" size={30} color="#007AFF" />
+          <RichText style={styles.description}>{event.description}</RichText>
+        </View>
+      )}
 
       <View style={styles.adminContainer}>
         {checkedInUsers.length > 0 ? (

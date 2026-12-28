@@ -19,10 +19,10 @@ export const getAllApplications = async (page = 0, size = 20, status) => {
 // The caller's own applications. Unlike getAllApplications this throws: an empty
 // list and a failed request have to look different to someone checking whether
 // their application went through.
-export const getMyApplications = async (page = 0, size = 20) => {
+export const getMyApplications = async (page = 0, size = 20, focusId) => {
   const token = await getAuthToken();
   const response = await axios.get(apiUrl(`/api/applications/mine`), {
-    params: { page, size },
+    params: { page, size, focusId },
     headers: { Authorization: `Bearer ${token}` },
   });
   return response.data; // { success, data, pagination }
