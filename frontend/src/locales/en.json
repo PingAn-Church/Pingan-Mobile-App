@@ -200,7 +200,7 @@
   "addVideoFailed": "Failed to add video.",
   "addVideoSuccess": "Video added successfully.",
   "invalidURL": "Invalid video URL. Please try again.",
-  "videoTitleLessThan50": "Video Title must be 50 characters or fewer.",
+  "videoTitleLimit": "Video titles can have up to 35 characters.",
   "enterTitleAndURL": "Please enter a title and video URL.",
 
   "manageEvents": "Manage Events",

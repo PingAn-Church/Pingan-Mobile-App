@@ -1,13 +1,10 @@
 import { showAlert } from "../../utils/showAlert";
-import { Action, AdminCollection, CollectionBar, ui, useAdminList, colors } from "./AdminUI";
+import { Action, AdminCollection, AdminForm, CollectionBar, ui, useAdminList, colors } from "./AdminUI";
 import React, { useState, useContext, useEffect } from "react";
 import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
 } from "react-native";
 import PlatformWebView from "../../components/PlatformWebView";
 import { Ionicons } from "@expo/vector-icons";
@@ -110,7 +107,7 @@ export function AddVideoPage() {
 
   const handleAddVideo = async () => {
     if (submitting) return; // ignore repeat taps while adding
-    if (!videoUrl || !title) {
+    if (!videoUrl.trim() || !title.trim()) {
       showAlert(i18n.t("error"), i18n.t("enterTitleAndURL"), [
         { text: i18n.t("ok") },
       ]);
@@ -118,7 +115,7 @@ export function AddVideoPage() {
     }
 
     if (title.length > 35) {
-      showAlert(i18n.t("error"), i18n.t("videoTitleLessThan50"), [
+      showAlert(i18n.t("error"), i18n.t("videoTitleLimit"), [
         { text: i18n.t("ok") },
       ]);
       return;
@@ -134,7 +131,7 @@ export function AddVideoPage() {
 
     setSubmitting(true);
     try {
-      await addVideo(title, videoData.id, videoData.type);
+      await addVideo(title.trim(), videoData.id, videoData.type);
       setVideoUrl("");
       setTitle("");
       showAlert(i18n.t("success"), i18n.t("addVideoSuccess"), [
@@ -150,83 +147,33 @@ export function AddVideoPage() {
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>{i18n.t("addVideoPageTitle")}</Text>
-
+    <AdminForm title={i18n.t("addVideoPageTitle")}>
       <TextInput
-        style={styles.input}
+        style={ui.formInput}
         placeholder={i18n.t("videoTitle")}
         value={title}
+        editable={!submitting}
+        maxLength={35}
         onChangeText={setTitle}
       />
-      <Text style={{ marginBottom: 15, fontSize: 16 }}>{title.length}/35</Text>
-
+      <Text style={ui.meta}>{title.length}/35</Text>
       <TextInput
-        style={styles.inputCopy}
+        style={ui.formInput}
         placeholder={i18n.t("pasteURL")}
         value={videoUrl}
-        multiline={true}
+        editable={!submitting}
+        keyboardType="url"
+        autoCapitalize="none"
+        autoCorrect={false}
+        multiline
         numberOfLines={2}
         textAlignVertical="top"
         onChangeText={setVideoUrl}
       />
-
-      <TouchableOpacity
-        style={[styles.addButton2, submitting && { opacity: 0.6 }]}
-        onPress={handleAddVideo}
-        disabled={submitting}
-      >
-        {submitting ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.addButtonText}>{i18n.t("addVideo")}</Text>
-        )}
-      </TouchableOpacity>
-    </View>
+      <Action
+        label={i18n.t("addVideo")} icon="add" tone="primary"
+        busy={submitting} disabled={!title.trim() || !videoUrl.trim()} onPress={handleAddVideo}
+      />
+    </AdminForm>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: "#f5f5f5",
-  },
-  header: {
-    fontSize: 20,
-    fontWeight: "bold",
-    marginBottom: 20,
-  },
-  input: {
-    // minHeight, not height: a fixed box clips the text at large system fonts.
-    minHeight: 40,
-    borderColor: "gray",
-    borderWidth: 1,
-    marginBottom: 5,
-    paddingHorizontal: 10,
-    backgroundColor: "#fff",
-    fontSize: 16,
-  },
-  inputCopy: {
-    height: 60,
-    borderColor: "gray",
-    borderWidth: 1,
-    marginBottom: 20,
-    padding: 10,
-    backgroundColor: "#fff",
-    fontSize: 16,
-  },
-  addButton2: {
-    backgroundColor: "#007BFF",
-    padding: 10,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 40,
-    marginBottom: 20,
-  },
-  addButtonText: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
-});

@@ -200,7 +200,7 @@
   "addVideoFailed": "添加视频失败",
   "addVideoSuccess": "添加视频成功",
   "invalidURL": "视频链接无效。请重试。",
-  "videoTitleLessThan50": "视频标题必须不超过 50 个字符",
+  "videoTitleLimit": "视频标题最多可输入 35 个字符。",
   "enterTitleAndURL": "请输入标题和视频网址",
 
   "manageEvents": "管理活动",

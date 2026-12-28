@@ -1,5 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused } from "@react-navigation/native";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -11,6 +13,26 @@ export const colors = {
   teal: "#006B63", mint: "#DDF4ED", blue: "#245AAF", sky: "#E6EFFF",
   amber: "#965609", sand: "#FFF0D6", red: "#AC3541", rose: "#FCECEF",
 };
+
+export function AdminForm({ title, children }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAwareScrollView
+      style={{ flex: 1, backgroundColor: colors.paper }}
+      contentContainerStyle={{
+        width: "100%", maxWidth: 700, alignSelf: "center", padding: 16,
+        paddingBottom: insets.bottom + 24,
+      }}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={88}
+    >
+      <View style={ui.card}>
+        <Text accessibilityRole="header" style={ui.title}>{title}</Text>
+        {children}
+      </View>
+    </KeyboardAwareScrollView>
+  );
+}
 
 export function Action({ label, icon, onPress, tone = "normal", disabled = false, busy = false, style = undefined }) {
   const color = tone === "primary" ? "white" : tone === "danger" ? colors.red : colors.teal;
@@ -179,6 +201,10 @@ export const ui = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   list: { padding: 16, paddingBottom: 64, width: "100%", maxWidth: 1080, alignSelf: "center" },
   toolbar: { gap: 12, marginBottom: 14 },
+  formInput: {
+    borderWidth: 1, borderColor: colors.line, color: colors.ink, borderRadius: 12,
+    minHeight: 50, padding: 12, fontSize: 16, backgroundColor: colors.paper,
+  },
   row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   between: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: 10 },
   card: { backgroundColor: "white", borderRadius: 18, borderWidth: 1, borderColor: colors.line, padding: 15, marginBottom: 12, gap: 12 },

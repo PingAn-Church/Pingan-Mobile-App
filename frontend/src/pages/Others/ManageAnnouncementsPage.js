@@ -1,9 +1,8 @@
-import { Action, AdminCollection, CollectionBar, ui, useAdminList, Search } from "./AdminUI";
+import { Action, AdminCollection, AdminForm, CollectionBar, ui, useAdminList, Search } from "./AdminUI";
 import React, { useContext, useState, useEffect } from "react";
 import {
   View,
   Text,
-  TouchableOpacity,
   Image,
   StyleSheet,
   TextInput,
@@ -76,8 +75,10 @@ export default function ManageAnnouncementsPage() {
       }
       renderItem={({ item }) => (
         <View style={ui.card}>
-          <CachedImage uri={item.imageUrl} type="announcement" resizeMode="contain"
-            style={{ width: "100%", aspectRatio: 2.4, borderRadius: 12 }} />
+          {!!item.imageUrl && (
+            <CachedImage uri={item.imageUrl} type="announcement" resizeMode="contain"
+              style={{ width: "100%", aspectRatio: 2.4, borderRadius: 12 }} />
+          )}
           <Text style={ui.title}>{item.title}</Text>
           {!!item.announcementLink && <Text style={ui.meta} numberOfLines={2} selectable>{item.announcementLink}</Text>}
           <View style={ui.row}>
@@ -88,6 +89,35 @@ export default function ManageAnnouncementsPage() {
           </View>
         </View>
       )} />
+  );
+}
+
+function AnnouncementFields({ title, setTitle, link, setLink, busy }) {
+  return (
+    <>
+      <TextInput
+        style={ui.formInput}
+        placeholder={i18n.t("enterAnnouncementTitle")}
+        value={title}
+        editable={!busy}
+        maxLength={70}
+        multiline
+        numberOfLines={2}
+        textAlignVertical="top"
+        onChangeText={setTitle}
+      />
+      <Text style={ui.meta}>{title.length}/70</Text>
+      <TextInput
+        style={ui.formInput}
+        placeholder={i18n.t("enterAnnoucementLink")}
+        value={link}
+        editable={!busy}
+        keyboardType="url"
+        autoCapitalize="none"
+        autoCorrect={false}
+        onChangeText={setLink}
+      />
+    </>
   );
 }
 
@@ -194,47 +224,15 @@ export function AddAnnouncementPage() {
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>{i18n.t("addAnnouncement")}</Text>
-      <TextInput
-        style={styles.input}
-        placeholder={i18n.t("enterAnnouncementTitle")}
-        value={title}
-        multiline={true}
-        numberOfLines={2}
-        textAlignVertical="top"
-        onChangeText={setTitle}
-      />
-      <Text style={{ marginBottom: 10, marginLeft: 5 }}>{title.length}/70</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder={i18n.t("enterAnnoucementLink")}
-        value={announcementLink}
-        multiline={false}
-        numberOfLines={1}
-        textAlignVertical="top"
-        onChangeText={setAnnouncementLink}
-      />
-
-      <TouchableOpacity style={styles.imagePicker} onPress={handleChooseImage}>
-        <Text style={styles.imagePickerText}>
-          {image ? i18n.t("changeImage") : i18n.t("chooseImage")}
-        </Text>
-      </TouchableOpacity>
-
+    <AdminForm title={i18n.t("addAnnouncement")}>
+      <AnnouncementFields title={title} setTitle={setTitle} link={announcementLink}
+        setLink={setAnnouncementLink} busy={uploading} />
+      <Action label={i18n.t(image ? "changeImage" : "chooseImage")} icon="image-outline"
+        onPress={handleChooseImage} disabled={uploading} />
       {image && <Image source={{ uri: image }} style={styles.previewImage} />}
-
-      <TouchableOpacity
-        style={[styles.addButton, uploading && styles.addButtonDisabled]}
-        onPress={handleUpload}
-        disabled={uploading}
-      >
-        <Text style={styles.addButtonText}>
-          {uploading ? i18n.t("uploading") : i18n.t("uploadAnnouncement")}
-        </Text>
-      </TouchableOpacity>
-    </View>
+      <Action label={i18n.t(uploading ? "uploading" : "uploadAnnouncement")} icon="cloud-upload-outline"
+        tone="primary" onPress={handleUpload} busy={uploading} disabled={!title.trim() || !image} />
+    </AdminForm>
   );
 }
 
@@ -363,63 +361,24 @@ export function EditAnnouncementPage() {
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>{i18n.t("editAnnouncement")}</Text>
-      <TextInput
-        style={styles.input}
-        placeholder={i18n.t("enterAnnouncementTitle")}
-        value={title}
-        multiline={true}
-        numberOfLines={2}
-        textAlignVertical="top"
-        onChangeText={setTitle}
-      />
-      <Text style={{ marginBottom: 10, marginLeft: 5 }}>{title.length}/70</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder={i18n.t("enterAnnoucementLink")}
-        value={announcementLink}
-        multiline={false}
-        numberOfLines={1}
-        textAlignVertical="top"
-        onChangeText={setAnnouncementLink}
-      />
-
-      <View style={styles.imageActionsRow}>
-        <TouchableOpacity style={[styles.imagePicker, styles.imageActionButton]} onPress={handleChooseImage}>
-          <Text style={styles.imagePickerText}>{i18n.t("changeImage")}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.imagePicker, styles.imageActionButton]}
-          onPress={handleRecrop}
-          disabled={preparingCrop}
-        >
-          <Text style={styles.imagePickerText}>
-            {preparingCrop ? i18n.t("uploading") : i18n.t("recropImage")}
-          </Text>
-        </TouchableOpacity>
+    <AdminForm title={i18n.t("editAnnouncement")}>
+      <AnnouncementFields title={title} setTitle={setTitle} link={announcementLink}
+        setLink={setAnnouncementLink} busy={saving} />
+      <View style={ui.row}>
+        <Action icon="image-outline" label={i18n.t("changeImage")}
+          disabled={saving || preparingCrop} onPress={handleChooseImage} />
+        {!!(newImage || announcement.imageUrl) && (
+          <Action icon="crop-outline" label={i18n.t("recropImage")}
+            disabled={saving} busy={preparingCrop} onPress={handleRecrop} />
+        )}
       </View>
-
       {newImage ? (
         <Image source={{ uri: newImage }} style={styles.previewImage} />
-      ) : (
-        <CachedImage
-          uri={announcement.imageUrl}
-          type="announcement"
-          style={styles.previewImage}
-        />
-      )}
-
-      <TouchableOpacity
-        style={[styles.addButton, saving && styles.addButtonDisabled]}
-        onPress={handleSave}
-        disabled={saving}
-      >
-        <Text style={styles.addButtonText}>
-          {saving ? i18n.t("uploading") : i18n.t("save")}
-        </Text>
-      </TouchableOpacity>
+      ) : announcement.imageUrl ? (
+        <CachedImage uri={announcement.imageUrl} type="announcement" style={styles.previewImage} />
+      ) : null}
+      <Action label={i18n.t("save")} tone="primary" icon="checkmark" onPress={handleSave}
+        busy={saving} disabled={!title.trim() || preparingCrop} />
 
       <ImageCropModal
         visible={cropSource !== null}
@@ -430,75 +389,14 @@ export function EditAnnouncementPage() {
           setCropSource(null);
         }}
       />
-    </View>
+    </AdminForm>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: "#fff",
-  },
-  header: {
-    fontSize: 22,
-    fontWeight: "bold",
-    marginBottom: 20,
-    textAlign: "center",
-  },
-  imageActionsRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  imageActionButton: {
-    flex: 1,
-  },
-  addButton: {
-    backgroundColor: "#007BFF",
-    padding: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 40,
-    marginBottom: 20,
-  },
-  addButtonDisabled: {
-    backgroundColor: "#ccc",
-    padding: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 40,
-    marginBottom: 20,
-  },
-  addButtonText: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
-  input: {
-    height: 60,
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 10,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  imagePicker: {
-    backgroundColor: "#ddd",
-    padding: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    marginBottom: 10,
-    marginTop: 10,
-  },
-  imagePickerText: {
-    fontSize: 16,
-    color: "#555",
-  },
   previewImage: {
     width: "100%",
-    height: 200,
+    aspectRatio: 2,
     borderRadius: 8,
     marginBottom: 10,
   },

@@ -1,4 +1,4 @@
-import { Action, AdminCollection, CollectionBar, ui, useAdminList, colors } from "./AdminUI";
+import { Action, AdminCollection, AdminForm, CollectionBar, ui, useAdminList, colors } from "./AdminUI";
 import React, { useContext, useEffect, useState } from "react";
 import {
   View,
@@ -134,95 +134,28 @@ export function AddPicturePage() {
   };
 
   return (
-    <View style={styles.uploadContainer}>
-      <Text style={styles.header}>{i18n.t("addPicPageTitle")}</Text>
-
+    <AdminForm title={i18n.t("addPicPageTitle")}>
       {selectedImage && (
-        <View style={styles.imagePreviewContainer}>
-          <Text style={styles.subHeader}>{i18n.t("imagePreview")}</Text>
-          <Image source={{ uri: selectedImage }} style={styles.previewImage} />
-        </View>
+        <Image source={{ uri: selectedImage }} style={styles.previewImage} accessibilityLabel={i18n.t("imagePreview")} />
       )}
-
-      <TouchableOpacity style={styles.pickButton} onPress={pickImage}>
-        <Ionicons name="image" size={30} color="white" />
-        <Text style={styles.pickButtonText}>
-          {selectedImage ? i18n.t("changeImage") : i18n.t("chooseImage")}
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.uploadButton, uploading && styles.disabledButton]}
-        onPress={handleUpload}
-        disabled={uploading}
-      >
-        <Text style={styles.uploadButtonText}>
-          {uploading ? i18n.t("uploading") : i18n.t("uploadImage")}
-        </Text>
-      </TouchableOpacity>
-    </View>
+      <Action icon="image-outline" label={i18n.t(selectedImage ? "changeImage" : "chooseImage")}
+        onPress={pickImage} disabled={uploading} />
+      <Action icon="cloud-upload-outline" label={i18n.t(uploading ? "uploading" : "uploadImage")}
+        tone="primary" onPress={handleUpload} busy={uploading} disabled={!selectedImage} />
+    </AdminForm>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { fontSize: 24, fontWeight: "bold", marginBottom: 20 },
-  subHeader: {
-    fontSize: 18,
-    marginBottom: 15,
-  },
   // Width follows the live column count (see numColumns), not the platform,
   // so rotation/resize can move between 2 and 3 columns without overflow.
   viewer: { flex: 1, backgroundColor: "rgba(8,20,35,0.95)", paddingVertical: 52, gap: 16, alignItems: "center" },
   expand: { position: "absolute", bottom: 8, right: 8, backgroundColor: "#162F46A0", borderRadius: 10, padding: 7 },
-  uploadContainer: {
-    flex: 1,
-    padding: 20,
-  },
-  pickButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#28a745",
-    padding: 13,
-    borderRadius: 10,
-    width: "100%",
-    marginTop: 20,
-    marginBottom: 10,
-  },
-  pickButtonText: {
-    color: "white",
-    fontSize: 18,
-    fontWeight: "bold",
-    marginLeft: 10,
-  },
-  imagePreviewContainer: {
-    marginTop: 20,
-    alignItems: "center",
-    alignSelf: "center", // Keeps the preview centered
-    width: "100%",
-    maxWidth: 600,       // Prevents it from getting too wide on Web
-  },
   previewImage: {
     width: "100%",
     aspectRatio: 4 / 3,  // Matches the picker's aspect ratio
     borderRadius: 10,
     backgroundColor: "#ccc",
     resizeMode: "cover", // Or "contain" depending on preference
-  },
-  uploadButton: {
-    backgroundColor: "#007bff",
-    padding: 15,
-    borderRadius: 10,
-    width: "100%",
-    alignItems: "center",
-    marginTop: 50,
-  },
-  uploadButtonText: {
-    color: "white",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
-  disabledButton: {
-    backgroundColor: "#ccc",
   },
 });
