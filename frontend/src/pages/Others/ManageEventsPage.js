@@ -187,13 +187,13 @@ export default function ManageEventsPage() {
         </View>
         {item.registrationEnabled && <Text style={ui.meta}>{formatRegisteredCount(item)}</Text>}
         <View style={ui.row}>
-          <Action icon="open-outline" tone="primary" label={i18n.t("adminDetails")}
+          <Action style={{ flexGrow: 1, flexBasis: "45%" }} icon="open-outline" tone="primary" label={i18n.t("adminDetails")}
             onPress={() => navigation.navigate("Events Detail", { eventId: item.id })} />
-          {status === "upcoming" && <Action icon="pencil" label={i18n.t("edit")}
+          {status === "upcoming" && <Action style={{ flexGrow: 1, flexBasis: "45%" }} icon="pencil" label={i18n.t("edit")}
             onPress={() => navigation.navigate("EventForm", { event: item })} />}
-          <Action icon="copy-outline" label={i18n.t("duplicateEvent")}
+          <Action style={{ flexGrow: 1, flexBasis: "45%" }} icon="copy-outline" label={i18n.t("duplicateEvent")}
             onPress={() => navigation.navigate("EventForm", { template: item })} />
-          {status === "upcoming" && <Action icon="trash-outline" tone="danger"
+          {status === "upcoming" && <Action style={{ flexGrow: 1, flexBasis: "45%" }} icon="trash-outline" tone="danger"
             label={i18n.t("delete")} onPress={() => handleDelete(item.id)} />}
         </View>
       </View>

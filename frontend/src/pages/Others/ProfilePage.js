@@ -627,7 +627,7 @@ export function ManageApplicationsPage({ navigation }) {
           style={styles.appModalOverlay}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.appModalDialog}>
+          <ScrollView style={styles.appModalDialog} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18 }}>
             <Text style={styles.appModalTitle}>{i18n.t("updateApplicationStatus")}</Text>
             <Text style={styles.appModalSubtitle} numberOfLines={2}>
               {applicationTypeLabel(editing?.applicationType)} · {editing?.contact}
@@ -666,24 +666,8 @@ export function ManageApplicationsPage({ navigation }) {
               textAlignVertical="top"
             />
             <View style={styles.appModalActions}>
-              <TouchableOpacity
-                style={[styles.appModalButton, styles.appModalCancel]}
-                onPress={closeEditor}
-                disabled={saving}
-              >
-                <Text style={styles.appModalCancelText}>{i18n.t("cancel")}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.appModalButton, styles.appModalSave, saving && { opacity: 0.6 }]}
-                onPress={saveEditor}
-                disabled={saving}
-              >
-                {saving ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.appModalSaveText}>{i18n.t("save")}</Text>
-                )}
-              </TouchableOpacity>
+              <Action style={{ flex: 1 }} label={i18n.t("cancel")} onPress={closeEditor} disabled={saving} />
+              <Action style={{ flex: 1 }} label={i18n.t("save")} tone="primary" onPress={saveEditor} busy={saving} />
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -854,9 +838,10 @@ const styles = StyleSheet.create({
   appModalDialog: {
     width: "100%",
     maxWidth: 480,
+    flexGrow: 0,
+    flexShrink: 1,
     backgroundColor: "#fff",
-    borderRadius: 8,
-    padding: 18,
+    borderRadius: 18,
   },
   appModalTitle: {
     fontSize: 18,
@@ -876,6 +861,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   appStatusOption: {
+    maxWidth: "100%",
     minHeight: 40,
     paddingHorizontal: 14,
     justifyContent: "center",
@@ -889,9 +875,9 @@ const styles = StyleSheet.create({
     color: "#344054",
   },
   appNoteInput: {
-    height: 100,
+    minHeight: 100,
     borderWidth: 1,
-    borderColor: "#ccc",
+    borderColor: colors.line,
     borderRadius: 5,
     padding: 10,
     fontSize: 16,
@@ -901,31 +887,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
     marginTop: 16,
-  },
-  appModalButton: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 5,
-  },
-  appModalCancel: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    backgroundColor: "#fff",
-  },
-  appModalCancelText: {
-    color: "#344054",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  appModalSave: {
-    backgroundColor: "#007bff",
-  },
-  appModalSaveText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "bold",
   },
   passwordInput: {
     marginBottom: 10,
