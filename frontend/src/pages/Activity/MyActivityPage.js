@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useMemo, useState } from "react";
+import React, { useCallback, useContext, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import CachedImage from "../../components/CachedImage";
 import i18n from "../../../i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { showAlert } from "../../utils/showAlert";
+import { parseLocalDay } from "../../utils/calendarDate";
 import { registrationChipFor } from "../../utils/eventDisplay";
 import {
   MEDIA_LIBRARY_PERMISSION_DENIED,
@@ -49,6 +50,7 @@ const emptyPage = () => ({
   marker: null,
   hasMore: true,
   loading: false,
+  refreshing: false,
 });
 
 export default function MyActivityPage() {
@@ -56,6 +58,7 @@ export default function MyActivityPage() {
   const [upcomingEvents, setUpcomingEvents] = useState(emptyPage);
   const [pastEvents, setPastEvents] = useState(emptyPage);
   const [eventPictures, setEventPictures] = useState(emptyPage);
+  const activeRequest = useRef(null);
   const [tabErrors, setTabErrors] = useState({});
   const { user } = useContext(UserContext);
   const navigation = useNavigation();
@@ -84,17 +87,22 @@ export default function MyActivityPage() {
     async (tab = activeTab, replace = false) => {
       if (!user?.verifiedUser) return;
       const current = tab === "Upcoming" ? upcomingEvents : tab === "Past" ? pastEvents : eventPictures;
-      if (!replace && (current.loading || !current.hasMore)) return;
+      if (!replace && (activeRequest.current || current.loading || !current.hasMore)) return;
+      // A fast tab switch or a refresh can supersede a pending page.
+      const request = {};
+      activeRequest.current = request;
 
       setTabErrors((prev) => ({ ...prev, [tab]: false }));
-      setPageForTab(tab, (prev) => ({ ...prev, loading: true }));
+      setPageForTab(tab, (prev) => ({ ...prev, loading: true, refreshing: replace && prev.items.length > 0 }));
       try {
         if (tab === "Photos") {
           const response = await fetchPictures("event", {
             size: PHOTO_PAGE_SIZE,
             marker: replace ? null : current.marker,
           });
-          const items = Array.isArray(response?.data) ? response.data : [];
+          if (activeRequest.current !== request) return;
+          if (response?.success === false || !Array.isArray(response?.data)) throw new Error("Activity list unavailable");
+          const items = response.data;
           setEventPictures((prev) => ({
             items: replace ? items : [...prev.items, ...items.filter((uri) => !prev.items.includes(uri))],
             marker: response?.pagination?.nextMarker || null,
@@ -111,7 +119,9 @@ export default function MyActivityPage() {
           size: EVENT_PAGE_SIZE,
           sort: tab === "Past" ? "startAt,desc" : "startAt,asc",
         });
-        const items = Array.isArray(response?.data) ? response.data : [];
+        if (activeRequest.current !== request) return;
+        if (response?.success === false || !Array.isArray(response?.data)) throw new Error("Activity list unavailable");
+        const items = response.data;
         setPageForTab(tab, (prev) => ({
           items: replace ? items : [...prev.items, ...items.filter((event) => !prev.items.some((p) => p.id === event.id))],
           page: Number.isFinite(Number(response?.pagination?.page))
@@ -122,9 +132,12 @@ export default function MyActivityPage() {
           loading: false,
         }));
       } catch (error) {
-        console.error("Failed to load activity page:", error);
+        if (activeRequest.current !== request) return;
+        console.warn("Failed to load activity page:", error);
         setTabErrors((prev) => ({ ...prev, [tab]: true }));
         setPageForTab(tab, (prev) => ({ ...prev, loading: false }));
+      } finally {
+        if (activeRequest.current === request) activeRequest.current = null;
       }
     },
     [activeTab, eventPictures, pastEvents, upcomingEvents, user]
@@ -138,6 +151,7 @@ export default function MyActivityPage() {
       setEventPictures(emptyPage());
       setTabErrors({});
       loadTab(activeTab, true);
+      return () => { activeRequest.current = null; };
     }, [activeTab, user?.id, user?.verifiedUser])
   );
 
@@ -146,9 +160,10 @@ export default function MyActivityPage() {
   }
 
   const formatDate = (dateString) => {
-    const date = new Date(dateString);
+    const date = parseLocalDay(dateString);
+    if (!date) return dateString || "";
     const options = { year: "numeric", month: "long", day: "numeric" };
-    return date.toLocaleDateString(undefined, options);
+    return date.toLocaleDateString(i18n.locale, options);
   };
 
   const downloadImage = async (uri) => {
@@ -245,17 +260,19 @@ export default function MyActivityPage() {
       numColumns={numColumns}
       ListHeaderComponent={tabs}
       renderItem={activeTab === "Photos" ? renderPhoto : renderEvent}
+      refreshing={pageForTab.loading && pageForTab.refreshing}
+      onRefresh={() => loadTab(activeTab, true)}
       onEndReached={() => {
-        if (!pageForTab.loading && pageForTab.hasMore) loadTab(activeTab, false);
+        if (!tabErrors[activeTab] && !pageForTab.loading && pageForTab.hasMore) loadTab(activeTab, false);
       }}
       onEndReachedThreshold={0.3}
       ListFooterComponent={
-        pageForTab.loading ? (
+        pageForTab.loading && !pageForTab.refreshing ? (
           <ActivityIndicator style={{ marginVertical: 18 }} />
         ) : tabErrors[activeTab] && pageForTab.items.length > 0 ? (
           <View style={styles.errorState}>
             <Text style={styles.noText}>{i18n.t("loadActivityFailed")}</Text>
-            <TouchableOpacity style={styles.retryButton} onPress={() => loadTab(activeTab, false)}>
+            <TouchableOpacity style={styles.retryButton} onPress={() => loadTab(activeTab, !!pageForTab.refreshing)}>
               <Text style={styles.retryText}>{i18n.t("tryAgain")}</Text>
             </TouchableOpacity>
           </View>
