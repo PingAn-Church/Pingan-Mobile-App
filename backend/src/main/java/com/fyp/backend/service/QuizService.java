@@ -330,11 +330,12 @@ public class QuizService {
      * owns (admins see every course). One entry per attempt with its ungraded
      * short-answer questions, oldest submission first.
      */
-    public Map<String, Object> pendingGrading(User requester, int page, int size, Long courseId) {
+    public Map<String, Object> pendingGrading(User requester, int page, int size, Long courseId, Long attemptId) {
         Page<QuizAttempt> attemptsPage = attemptRepository.findPendingGrading(
                 requester.isAdmin(),
                 requester.getId(),
                 courseId,
+                attemptId,
                 MANUAL_TYPES,
                 PageRequest.of(Pagination.clampPage(page), Pagination.clampSize(size)));
         List<QuizAttempt> attempts = attemptsPage.getContent();

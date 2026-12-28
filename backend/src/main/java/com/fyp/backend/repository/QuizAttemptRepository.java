@@ -35,6 +35,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
             + "join Course c on c.id = q.courseId "
             + "where a.gradesReleased = false "
             + "and (:courseId is null or q.courseId = :courseId) "
+            + "and (:attemptId is null or a.id = :attemptId) "
             + "and (:admin = true or c.instructorId = :instructorId) "
             + "and exists (select 1 from QuizQuestion qq "
             + "where qq.quizId = q.id and qq.questionType in :manualTypes) "
@@ -42,6 +43,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     Page<QuizAttempt> findPendingGrading(@Param("admin") boolean admin,
             @Param("instructorId") Long instructorId,
             @Param("courseId") Long courseId,
+            @Param("attemptId") Long attemptId,
             @Param("manualTypes") List<String> manualTypes,
             Pageable pageable);
 

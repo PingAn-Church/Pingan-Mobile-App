@@ -40,13 +40,16 @@ export const getPendingGrading = async ({
   page = 0,
   size = 20,
   courseId,
+  attemptId,
 }: {
   page?: number;
   size?: number;
   courseId?: string;
+  attemptId?: string;
 } = {}): Promise<PagedPendingAttempts> => {
   const params: Record<string, string> = { page: String(page), size: String(size) };
   if (courseId) params.courseId = courseId;
+  if (attemptId) params.attemptId = attemptId;
   const res = await apiService.get<any>("/getPendingGrading", params);
   const data = res?.data ?? res ?? [];
   const items = (Array.isArray(data) ? data : []).map((a: any) => ({

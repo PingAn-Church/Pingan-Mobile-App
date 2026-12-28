@@ -1,9 +1,10 @@
 import React, { useCallback } from "react";
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
+import { useNavigation, useFocusEffect, useRoute } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
 import { Colors } from "@/constants";
+import { focusFirst } from "@/utils/focusFirst";
 import { getCertificates, type Certificate } from "@/services/certificateService";
 import i18n from "../../../i18n";
 
@@ -20,7 +21,8 @@ export default function CertificatesScreen() {
     }, [refetch])
   );
 
-  const certificates = data ?? [];
+  const courseId = useRoute<any>().params?.courseId;
+  const certificates = focusFirst(data ?? [], (item) => item.courseId === courseId);
 
   return (
     <View style={styles.container}>
@@ -38,16 +40,16 @@ export default function CertificatesScreen() {
           data={certificates}
           keyExtractor={(c) => c.id}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => <CertificateCard cert={item} onPress={() => navigation.navigate("CertificateViewer", { certificate: item })} />}
+          renderItem={({ item }) => <CertificateCard cert={item} selected={item.courseId === courseId} onPress={() => navigation.navigate("CertificateViewer", { certificate: item })} />}
         />
       )}
     </View>
   );
 }
 
-function CertificateCard({ cert, onPress }: { cert: Certificate; onPress: () => void }) {
+function CertificateCard({ cert, selected, onPress }: { cert: Certificate; selected: boolean; onPress: () => void }) {
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.85}>
+    <TouchableOpacity style={[styles.card, selected && { borderWidth: 2, borderColor: Colors.secondary }]} onPress={onPress} activeOpacity={0.85}>
       <View style={styles.iconWrap}>
         <Ionicons name="ribbon" size={28} color={Colors.starGold} />
       </View>

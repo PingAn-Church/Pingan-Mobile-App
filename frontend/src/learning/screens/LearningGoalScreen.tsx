@@ -1,7 +1,8 @@
 import React, { useCallback } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useRoute } from "@react-navigation/native";
+import { focusFirst } from "@/utils/focusFirst";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Colors } from "@/constants";
 import {
@@ -52,7 +53,8 @@ export default function LearningGoalScreen() {
   };
 
   const data = goalsQuery.data;
-  const goals = (data?.goals ?? []).filter((g) => g.isActive);
+  const goalId = useRoute<any>().params?.goalId;
+  const goals = focusFirst((data?.goals ?? []).filter((g) => g.isActive), (g) => g.id === goalId);
   const adoptedIds = new Set((data?.goals ?? []).map((g) => g.id));
   const available = (templatesQuery.data ?? []).filter(
     (t) => !goals.some((g) => g.label === t.label)
@@ -80,7 +82,7 @@ export default function LearningGoalScreen() {
           {goals.length === 0 ? (
             <Text style={styles.muted}>{i18n.t("noActiveGoals")}</Text>
           ) : (
-            goals.map((g) => <GoalCard key={g.id} goal={g} onRemove={() => remove(g)} />)
+            goals.map((g) => <GoalCard key={g.id} goal={g} selected={g.id === goalId} onRemove={() => remove(g)} />)
           )}
 
           <Text style={styles.sectionTitle}>{i18n.t("addGoal")}</Text>
@@ -105,10 +107,10 @@ export default function LearningGoalScreen() {
   );
 }
 
-function GoalCard({ goal, onRemove }: { goal: LearningGoal; onRemove: () => void }) {
+function GoalCard({ goal, selected, onRemove }: { goal: LearningGoal; selected: boolean; onRemove: () => void }) {
   const pct = goal.targetValue > 0 ? Math.min(100, (goal.currentValue / goal.targetValue) * 100) : 0;
   return (
-    <View style={styles.goalCard}>
+    <View style={[styles.goalCard, selected && { borderWidth: 2, borderColor: Colors.secondary }]}>
       <View style={styles.goalHeader}>
         <Text style={styles.goalLabel} numberOfLines={1}>
           {goal.label}

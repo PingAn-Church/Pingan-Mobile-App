@@ -1,4 +1,6 @@
 {
+  "allPendingGrading": "查看全部待批改答卷",
+  "gradingNoLongerPending": "这份答卷已不在待批改列表中。",
   "membersAndRoles": "成员与权限",
   "adminOperations": "活动与事务",
   "adminMedia": "资讯与媒体",

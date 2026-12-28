@@ -1,4 +1,6 @@
 {
+  "allPendingGrading": "View all pending answers",
+  "gradingNoLongerPending": "This attempt is no longer awaiting review.",
   "membersAndRoles": "People & roles",
   "adminOperations": "Events & requests",
   "adminMedia": "News & media",
