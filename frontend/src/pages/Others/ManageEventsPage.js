@@ -21,6 +21,7 @@ import {
   updateEvent,
   deleteEvent,
 } from "../../service/EventService";
+import { chatRequest } from "../../service/chatExtras";
 import { confirmAction } from "../../utils/confirmAction";
 import i18n from "../../../i18n";
 import { LanguageContext } from "../../context/LanguageContext";
@@ -183,7 +184,10 @@ export function EventFormPage() {
   const navigation = useNavigation();
   const route = useRoute();
   const editingEvent = route.params?.event || null;
-  const seed = editingEvent || route.params?.template;
+  const source = route.params?.chatSource;
+  const seed = editingEvent || route.params?.template || source;
+  const [extracting, setExtracting] = useState(false);
+  const [extracted, setExtracted] = useState(false);
 
   const [eventData, setEventData] = useState({
     title: seed?.title || "",
@@ -198,6 +202,37 @@ export function EventFormPage() {
   const [showStartTimePicker, setShowStartTimePicker] = useState(false);
   const [showEndTimePicker, setShowEndTimePicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const extractDraft = async () => {
+    if (extracting || submitting || !source) return;
+    const confirmed = await confirmAction({
+      title: i18n.t("chatExtract"),
+      message: i18n.t("chatExtractConsent"),
+      confirmText: i18n.t("chatExtract"),
+      cancelText: i18n.t("cancel"),
+      destructive: false,
+    });
+    if (!confirmed) return;
+    setExtracting(true);
+    try {
+      const { conversationId, conversationType, messageId, offsetMinutes } = source;
+      const result = await chatRequest("event-draft", { conversationId, conversationType, messageId, offsetMinutes }, "post");
+      setEventData(prev => {
+        const next = { ...prev };
+        for (const field of ["title", "date", "startTime", "endTime", "location", "description"]) {
+          // Keep any edits the organizer made while waiting.
+          if (prev[field] && (field !== "description" || prev[field] !== source.description)) continue;
+          if (result[field]) next[field] = field.endsWith("Time") ? formatWebTimeToAMPM(result[field]) : result[field];
+        }
+        return next;
+      });
+      setExtracted(true);
+    } catch {
+      showAlert(i18n.t("chatExtract"), i18n.t("chatExtractFailed"));
+    } finally {
+      setExtracting(false);
+    }
+  };
   const dateInputRef = useRef(null);
 
   // Optional sign-up. Prefilled from the list item when editing (the summary
@@ -295,7 +330,7 @@ export function EventFormPage() {
   };
 
   const handleSubmit = async () => {
-    if (submitting) return; // ignore repeat taps while saving
+    if (submitting || extracting) return;
     const { title, description, date, startTime, endTime, location } =
       eventData;
 
@@ -392,6 +427,17 @@ export function EventFormPage() {
       <Text style={styles.header}>
         {editingEvent ? i18n.t("editEvent") : i18n.t("createEvent")}
       </Text>
+      {source && (
+        <View style={{ backgroundColor: "#E9F3FF", padding: 14, borderRadius: 14, marginBottom: 18, gap: 8 }}>
+          <Text style={{ color: "#184D89", fontWeight: "700" }}>{i18n.t("chatReviewEvent")}</Text>
+          <Text numberOfLines={5} style={{ color: "#334761" }}>{source.description}</Text>
+          {!extracted && <TouchableOpacity onPress={extractDraft} disabled={extracting || submitting}
+            style={{ paddingVertical: 10, alignItems: "center", backgroundColor: "#155FBD", borderRadius: 12 }}>
+            {extracting ? <ActivityIndicator color="white" /> :
+              <Text style={{ fontWeight: "700", color: "white" }}>{i18n.t("chatExtract")}</Text>}
+          </TouchableOpacity>}
+        </View>
+      )}
 
       <TextInput
         style={styles.input}
@@ -581,7 +627,7 @@ export function EventFormPage() {
       <TouchableOpacity
         style={[styles.submitButton, submitting && { opacity: 0.6 }]}
         onPress={handleSubmit}
-        disabled={submitting}
+        disabled={submitting || extracting}
       >
         {submitting ? (
           <ActivityIndicator color="#fff" />

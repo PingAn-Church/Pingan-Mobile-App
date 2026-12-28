@@ -1,4 +1,9 @@
 {
+  "chatToEvent": "从消息创建活动",
+  "chatExtract": "AI 提取活动信息",
+  "chatExtractConsent": "要将选中的原始消息发送给已配置的 AI 服务吗？发布前请核对活动信息并移除隐私内容。",
+  "chatReviewEvent": "发布前请对照原消息核实时间、地点和公开内容。",
+  "chatExtractFailed": "暂时无法提取信息，仍可手动填写活动草稿。",
   "scheduleMessages": "定时消息",
   "scheduleIn10": "10 分钟后",
   "scheduleIn60": "1 小时后",

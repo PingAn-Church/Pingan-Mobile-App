@@ -1,4 +1,9 @@
 {
+  "chatToEvent": "Create event from message",
+  "chatExtract": "Fill details with AI",
+  "chatExtractConsent": "Send the original selected message to the configured AI service? Review the details and remove private information before publishing.",
+  "chatReviewEvent": "Check the details against this message before publishing.",
+  "chatExtractFailed": "AI extraction is unavailable. You can still complete the draft manually.",
   "scheduleMessages": "Scheduled messages",
   "scheduleIn10": "In 10 min",
   "scheduleIn60": "In 1 hour",

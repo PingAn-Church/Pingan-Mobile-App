@@ -3272,6 +3272,7 @@ export default function ChatPage({ route }) {
               })
             }
           >
+            <ScrollView style={{ maxHeight: windowHeight * 0.75 }} keyboardShouldPersistTaps="handled">
             {/* The quick emojis across the top of the menu, and "+" for the whole
                 palette. A lit one is already yours; pressing it again withdraws it. */}
             {contextCanReply && (
@@ -3314,6 +3315,19 @@ export default function ChatPage({ route }) {
                 onPress={() => beginReply(contextMenu.message)}
               >
                 <Text style={styles.contextMenuItemText}>{i18n.t("reply")}</Text>
+              </TouchableOpacity>
+            )}
+
+            {currentUser?.admin && contextCanReply && contextMessageType === "text" && !contextMessage.reported && (
+              <TouchableOpacity style={styles.contextMenuItem} onPress={() => {
+                closeContextMenu();
+                navigation.push("EventForm", { chatSource: {
+                  conversationId, conversationType, messageId: contextMessage.messageId,
+                  description: contextSourceContent,
+                  offsetMinutes: -getMessageDate(contextMessage).getTimezoneOffset(),
+                } });
+              }}>
+                <Text style={styles.contextMenuItemText}>{i18n.t("chatToEvent")}</Text>
               </TouchableOpacity>
             )}
 
@@ -3467,6 +3481,7 @@ export default function ChatPage({ route }) {
                 </Text>
               </TouchableOpacity>
             )}
+            </ScrollView>
           </View>
         </View>
       </Modal>
