@@ -17,6 +17,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Platform,
+  Switch,
   useWindowDimensions
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -38,7 +39,7 @@ import { showAlert } from "../../utils/showAlert";
 import AppUpdateStatusIcon from "../../components/AppUpdateStatusIcon";
 import TermsModal, { TERMS_COPY } from "../../components/TermsAndConditions";
 import { parseServerDate } from "../../utils/serverDate";
-import { makeStyles, useTheme } from "../../theme";
+import { makeStyles, useTheme, useThemeSettings } from "../../theme";
 import { AppText, Avatar, Button, Heading, PasswordField } from "../../components/ui";
 
 export default function ProfilePage() {
@@ -51,6 +52,9 @@ export default function ProfilePage() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
   const { language, toggleLanguage } = useContext(LanguageContext);
+  const { themeName, setThemeName } = useThemeSettings();
+  const elderlyOn = themeName === "elderly";
+  const toggleElderly = () => setThemeName(elderlyOn ? "standard" : "elderly");
   const { handleDeactivatePushToken } = useNotification();
   const { newMemberCount } = useAdminAlerts();
   const termsCopy = TERMS_COPY[language] || TERMS_COPY.en;
@@ -280,6 +284,39 @@ export default function ProfilePage() {
     language === "en" ? "english" : "chinese"
   )}`;
 
+  // Elderly-friendly display switch (guest and signed-in). The whole row is one
+  // switch for screen readers; the Switch inside is only the visual.
+  const elderlyRow = (
+    <TouchableOpacity
+      style={styles.detailContainer}
+      onPress={toggleElderly}
+      accessibilityRole="switch"
+      accessibilityLabel={i18n.t("elderlyMode")}
+      accessibilityHint={i18n.t("elderlyModeHint")}
+      accessibilityState={{ checked: elderlyOn }}
+    >
+      <MaterialIcons
+        name="text-fields"
+        size={sizes.icon.lg}
+        color={colors.primary}
+        style={styles.detailIcon}
+      />
+      <View style={styles.detailTextContainer}>
+        <AppText variant="secondary" size="md">{i18n.t("display")}</AppText>
+        <AppText variant="bodyLarge" weight="bold" color="textPrimary">
+          {i18n.t("elderlyMode")}
+        </AppText>
+      </View>
+      <Switch
+        value={elderlyOn}
+        onValueChange={toggleElderly}
+        trackColor={{ true: colors.primary }}
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+      />
+    </TouchableOpacity>
+  );
+
   if (!user) {
     return (
       <SafeAreaView style={styles.container}>
@@ -309,6 +346,8 @@ export default function ProfilePage() {
               </View>
               <Ionicons name="repeat-outline" size={sizes.icon.lg} color={colors.textSecondary} />
             </TouchableOpacity>
+
+            {elderlyRow}
 
             <TouchableOpacity
               style={styles.detailContainer}
@@ -494,6 +533,8 @@ export default function ProfilePage() {
               style={styles.repeatIcon}
             />
           </TouchableOpacity>
+
+          {elderlyRow}
         </View>
 
         <Button

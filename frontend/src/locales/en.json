@@ -780,5 +780,8 @@
   "playVoiceMessage": "Play voice message",
   "pauseVoiceMessage": "Pause voice message",
   "resetZoom": "Reset zoom",
-  "holdToRecordVoice": "Hold to record a voice message"
+  "holdToRecordVoice": "Hold to record a voice message",
+  "display": "Display",
+  "elderlyMode": "Elderly-friendly mode",
+  "elderlyModeHint": "Larger text, stronger colours and bigger buttons"
 }

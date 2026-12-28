@@ -780,5 +780,8 @@
   "playVoiceMessage": "播放语音消息",
   "pauseVoiceMessage": "暂停语音消息",
   "resetZoom": "重置缩放",
-  "holdToRecordVoice": "按住录制语音消息"
+  "holdToRecordVoice": "按住录制语音消息",
+  "display": "显示",
+  "elderlyMode": "长者友好模式",
+  "elderlyModeHint": "更大的字体、更清晰的颜色和更大的按钮"
 }
