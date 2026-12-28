@@ -74,6 +74,15 @@ export const colors = {
     danger: "#FF6B6B", // destructive action (Delete): a lighter red that reads on black
   },
 
+  // Add participants to a group (components/Chat/AddParticipantsModal)
+  participantPicker: {
+    divider: "#DDDDDD", // search box outline and lines between rows
+    placeholder: "#999999", // search box placeholder
+    selected: "#D0E7FF", // a picked person's row
+    hint: "#8E8E93", // "adds the assistant" note under its name
+    empty: "#9CA3AF", // "No users found"
+  },
+
   // Role badges on a member's profile
   roles: {
     verified: "#10B981",
