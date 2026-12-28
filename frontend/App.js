@@ -55,8 +55,8 @@ import ManageAnnouncementsPage, {
 } from "./src/pages/Others/ManageAnnouncementsPage";
 import ManageAdminsPage, {
   ManageUsersPage,
+  ManageInstructorsPage,
 } from "./src/pages/Others/ManageAdminsPage";
-import ManageInstructorsPage from "./src/pages/Others/ManageInstructorsPage";
 import ManageReportingPage from "./src/pages/Others/ManageReportingPage";
 import ManageEventsPage, {
   EventFormPage,

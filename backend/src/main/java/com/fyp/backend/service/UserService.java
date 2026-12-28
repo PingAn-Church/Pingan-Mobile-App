@@ -110,6 +110,10 @@ public class UserService {
             switch (normalizedRole) {
                 case "admin" -> predicates.add(cb.equal(root.get("isAdmin"), true));
                 case "instructor" -> predicates.add(cb.equal(root.get("isInstructor"), true));
+                case "instructor-candidate" -> {
+                    predicates.add(cb.isFalse(root.get("isInstructor")));
+                    predicates.add(cb.isFalse(root.get("isAdmin")));
+                }
                 case "verified" -> predicates.add(cb.equal(root.get("isVerifiedUser"), true));
                 case "user", "non-admin" -> predicates.add(cb.equal(root.get("isAdmin"), false));
                 default -> {
@@ -117,7 +121,14 @@ public class UserService {
             }
 
             String term = q == null ? "" : q.trim().toLowerCase();
-            if (!term.isEmpty()) {
+            // The admin directory accepts an exact #id from a registration alert.
+            if (term.matches("#[0-9]+")) {
+                try {
+                    predicates.add(cb.equal(root.get("id"), Long.parseLong(term.substring(1))));
+                } catch (NumberFormatException invalidId) {
+                    predicates.add(cb.disjunction());
+                }
+            } else if (!term.isEmpty()) {
                 String like = "%" + term + "%";
                 Predicate textMatch = cb.or(
                         cb.like(cb.lower(root.get("firstName")), like),
