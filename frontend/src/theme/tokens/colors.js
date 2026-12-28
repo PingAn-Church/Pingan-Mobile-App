@@ -66,6 +66,14 @@ export const colors = {
     },
   },
 
+  // Full-screen chat photo viewer (components/Chat/ImageViewer)
+  photoViewer: {
+    backdrop: "rgba(0, 0, 0, 0.94)", // behind the photo
+    actionBar: "rgba(0, 0, 0, 0.55)", // Save / Forward / Delete bar along the bottom
+    button: "rgba(255, 255, 255, 0.18)", // round close and reset-zoom buttons
+    danger: "#FF6B6B", // destructive action (Delete): a lighter red that reads on black
+  },
+
   // Role badges on a member's profile
   roles: {
     verified: "#10B981",

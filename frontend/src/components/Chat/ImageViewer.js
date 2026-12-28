@@ -12,6 +12,17 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import i18n from "../../../i18n";
+import { makeStyles, useTheme } from "../../theme";
+
+// Sizes that belong to this full-screen viewer, not steps on the shared scales.
+const CLOSE_BUTTON_SIZE = 40;
+const RESET_BUTTON_SIZE = 34;
+const CORNER_TOP = 48; // clears the status bar
+const CORNER_SIDE = 18;
+const ACTION_MIN_WIDTH = 72;
+const ACTION_GAP = 6; // icon to label, and the action's vertical padding
+const ACTION_BAR_PADDING_TOP = 14;
+const ACTION_BAR_PADDING_BOTTOM = 34; // clears the gesture bar / home indicator
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
@@ -41,6 +52,8 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
  * is built in and keeps the whole feature inside this component.
  */
 export default function ImageViewer({ visible, uri, actions = [], onClose }) {
+  const styles = useStyles();
+  const { colors, sizes } = useTheme();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const scale = useRef(new Animated.Value(1)).current;
@@ -208,8 +221,8 @@ export default function ImageViewer({ visible, uri, actions = [], onClose }) {
               >
                 <Ionicons
                   name={action.icon}
-                  size={24}
-                  color={action.destructive ? "#FF6B6B" : "#FFFFFF"}
+                  size={sizes.icon.lg}
+                  color={action.destructive ? colors.photoViewer.danger : colors.onPrimary}
                 />
                 <Text
                   style={[styles.actionText, action.destructive ? styles.actionTextDanger : null]}
@@ -233,12 +246,18 @@ export default function ImageViewer({ visible, uri, actions = [], onClose }) {
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           activeOpacity={0.7}
         >
-          <Ionicons name="close" size={24} color="#FFFFFF" />
+          <Ionicons name="close" size={sizes.icon.lg} color={colors.onPrimary} />
         </TouchableOpacity>
 
         {zoomed && (
-          <TouchableOpacity style={styles.resetHint} onPress={springHome} activeOpacity={0.8}>
-            <Ionicons name="contract-outline" size={16} color="#FFFFFF" />
+          <TouchableOpacity
+            style={styles.resetHint}
+            onPress={springHome}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={i18n.t("resetZoom")}
+          >
+            <Ionicons name="contract-outline" size={sizes.icon.xs} color={colors.onPrimary} />
           </TouchableOpacity>
         )}
       </View>
@@ -246,10 +265,10 @@ export default function ImageViewer({ visible, uri, actions = [], onClose }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   root: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.94)",
+    backgroundColor: t.colors.photoViewer.backdrop,
   },
   stage: {
     ...StyleSheet.absoluteFill,
@@ -264,48 +283,47 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-around",
     alignItems: "center",
-    paddingTop: 14,
-    // Clears the gesture bar / home indicator.
-    paddingBottom: 34,
-    paddingHorizontal: 12,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    paddingTop: ACTION_BAR_PADDING_TOP,
+    paddingBottom: ACTION_BAR_PADDING_BOTTOM,
+    paddingHorizontal: t.spacing.md,
+    backgroundColor: t.colors.photoViewer.actionBar,
   },
   action: {
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 72,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+    minWidth: ACTION_MIN_WIDTH,
+    paddingVertical: ACTION_GAP,
+    paddingHorizontal: t.spacing.sm,
   },
   actionText: {
-    marginTop: 6,
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#FFFFFF",
+    marginTop: ACTION_GAP,
+    fontSize: t.typography.fontSize.xs,
+    fontWeight: t.typography.fontWeight.semibold,
+    color: t.colors.onPrimary,
   },
   actionTextDanger: {
-    color: "#FF6B6B",
+    color: t.colors.photoViewer.danger,
   },
   closeButton: {
     position: "absolute",
-    top: 48,
-    left: 18,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    top: CORNER_TOP,
+    left: CORNER_SIDE,
+    width: CLOSE_BUTTON_SIZE,
+    height: CLOSE_BUTTON_SIZE,
+    borderRadius: CLOSE_BUTTON_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.18)",
+    backgroundColor: t.colors.photoViewer.button,
   },
   resetHint: {
     position: "absolute",
-    top: 48,
-    right: 18,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    top: CORNER_TOP,
+    right: CORNER_SIDE,
+    width: RESET_BUTTON_SIZE,
+    height: RESET_BUTTON_SIZE,
+    borderRadius: RESET_BUTTON_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.18)",
+    backgroundColor: t.colors.photoViewer.button,
   },
-});
+}));
