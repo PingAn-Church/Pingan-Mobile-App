@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { StyleSheet, TextInput } from "react-native";
+import { StyleSheet } from "react-native";
+import PressToRevealPasswordInput from "../../components/PressToRevealPasswordInput";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { requestPasswordReset, confirmPasswordReset } from "../../service/AuthService";
 import { LanguageContext } from "../../context/LanguageContext";
@@ -25,6 +26,8 @@ export default function ResetPasswordPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [cooldown, setCooldown] = useState(0);
+  const passwordRef = useRef(null);
+  const confirmationRef = useRef(null);
   const timerRef = useRef(null);
 
   useEffect(() => {
@@ -100,36 +103,38 @@ export default function ResetPasswordPage() {
     <VerificationCodeForm
       title={i18n.t("resetPassword")}
       subtitle={`${i18n.t("resetCodeSubtitle")} ${email}`}
+      onCodeComplete={() => passwordRef.current?.focus()}
       onSubmit={handleConfirm}
       submitLabel={i18n.t("resetPassword")}
       cooldown={cooldown}
       onResend={resendCode}
     >
-      <TextInput
+      <PressToRevealPasswordInput
+        inputRef={passwordRef}
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => confirmationRef.current?.focus()}
         placeholder={i18n.t("newPassword")}
         value={newPassword}
         onChangeText={setNewPassword}
-        secureTextEntry
-        style={styles.input}
+        autoCapitalize="none"
+        autoComplete="new-password"
+        containerStyle={styles.input}
       />
-      <TextInput
+      <PressToRevealPasswordInput
+        inputRef={confirmationRef}
+        returnKeyType="done"
         placeholder={i18n.t("confirmNewPassword")}
         value={confirmPassword}
         onChangeText={setConfirmPassword}
-        secureTextEntry
-        style={styles.input}
+        autoCapitalize="none"
+        autoComplete="new-password"
+        containerStyle={styles.input}
       />
     </VerificationCodeForm>
   );
 }
 
 const styles = StyleSheet.create({
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    padding: 12,
-    borderRadius: 5,
-    fontSize: 16,
-    marginTop: 20,
-  },
+  input: { marginTop: 14 },
 });

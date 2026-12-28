@@ -17,6 +17,7 @@ export default function VerificationCodeForm({
   subtitle,
   children,
   autoSubmit = false,
+  onCodeComplete,
   onSubmit,
   submitLabel,
   cooldown,
@@ -26,6 +27,8 @@ export default function VerificationCodeForm({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [actionsHeight, setActionsHeight] = useState(0);
+  const [fieldsHeight, setFieldsHeight] = useState(0);
+  const [editingCode, setEditingCode] = useState(true);
   const scrollRef = useRef(null);
   const { height } = useWindowDimensions();
   const floatingTarget = useKeyboardState((keyboard) =>
@@ -61,7 +64,9 @@ export default function VerificationCodeForm({
     const digits = text.replace(/\D/g, "");
     if (digits === code || submittingRef.current) return;
     setCode(digits);
-    if (autoSubmit && digits.length === CODE_LENGTH) submit(digits);
+    if (digits.length !== CODE_LENGTH) return;
+    if (autoSubmit) submit(digits);
+    else onCodeComplete?.();
   };
 
   const canSubmit = code.length === CODE_LENGTH && !submitting;
@@ -72,8 +77,12 @@ export default function VerificationCodeForm({
     <KeyboardAwareScrollView
       ref={scrollRef}
       enabled={!floating}
-      contentContainerStyle={[styles.container, floating && { paddingBottom: height / 2 }]}
-      bottomOffset={actionsHeight + 24}
+      contentContainerStyle={[
+        styles.container,
+        children && styles.withFields,
+        floating && { paddingBottom: height / 2 },
+      ]}
+      bottomOffset={actionsHeight + 24 + (editingCode ? fieldsHeight : 0)}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
@@ -84,6 +93,8 @@ export default function VerificationCodeForm({
         placeholder={i18n.t("enterVerificationCode")}
         value={code}
         onChangeText={handleCodeChange}
+        onFocus={() => setEditingCode(true)}
+        onBlur={() => setEditingCode(false)}
         keyboardType="number-pad"
         autoComplete="one-time-code"
         maxLength={CODE_LENGTH}
@@ -91,7 +102,11 @@ export default function VerificationCodeForm({
         style={[styles.input, code.length > 0 && styles.digits]}
         autoFocus
       />
-      {children}
+      {children && (
+        <View onLayout={({ nativeEvent }) => setFieldsHeight(nativeEvent.layout.height)}>
+          {children}
+        </View>
+      )}
 
       {/* Include both actions in the keyboard clearance even when text wraps. */}
       <View
@@ -124,6 +139,7 @@ const styles = StyleSheet.create({
     padding: 24,
     justifyContent: "center",
   },
+  withFields: { justifyContent: "flex-start" },
   heading: {
     fontSize: 24,
     fontWeight: "bold",

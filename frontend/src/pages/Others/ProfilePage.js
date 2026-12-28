@@ -1,3 +1,4 @@
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Action, AdminCollection, Filters, colors, ui, useAdminList } from "./AdminUI";
 import React, {
   useEffect,
@@ -457,6 +458,8 @@ export default function ProfilePage() {
 }
 
 export function ChangePasswordPage({ navigation }) {
+  const passwordRef = React.useRef(null);
+  const confirmationRef = React.useRef(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -509,8 +512,17 @@ export function ChangePasswordPage({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAwareScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: 48 }}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={100}
+    >
       <PressToRevealPasswordInput
+        autoComplete="current-password"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordRef.current?.focus()}
         placeholder={i18n.t("currentPassword")}
         value={currentPassword}
         onChangeText={setCurrentPassword}
@@ -519,6 +531,11 @@ export function ChangePasswordPage({ navigation }) {
       />
       <PressToRevealPasswordInput
         placeholder={i18n.t("newPassword")}
+        inputRef={passwordRef}
+        autoComplete="new-password"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => confirmationRef.current?.focus()}
         value={newPassword}
         onChangeText={setNewPassword}
         containerStyle={styles.passwordInput}
@@ -526,6 +543,9 @@ export function ChangePasswordPage({ navigation }) {
       />
       <PressToRevealPasswordInput
         placeholder={i18n.t("confirmNewPassword")}
+        autoComplete="new-password"
+        inputRef={confirmationRef}
+        returnKeyType="done"
         value={confirmPassword}
         onChangeText={setConfirmPassword}
         containerStyle={styles.passwordInput}
@@ -545,7 +565,7 @@ export function ChangePasswordPage({ navigation }) {
           </Text>
         )}
       </TouchableOpacity>
-    </View>
+    </KeyboardAwareScrollView>
   );
 }
 
