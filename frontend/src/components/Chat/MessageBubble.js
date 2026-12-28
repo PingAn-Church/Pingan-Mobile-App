@@ -276,6 +276,14 @@ export default function MessageBubble({
             {i18n.t("reportedPendingReview")}
           </Text>
         </View>
+      ) : isImage && item.photos ? (
+        <View style={{ width: 196, flexDirection: "row", flexWrap: "wrap", gap: 3 }}>
+          {item.photos.map(photo => (
+            <ChatImage key={photo.messageId} message={photo} isMe={isMe}
+              tileSize={item.photos.length > 4 ? 63 : 96} resolveUri={resolveImageUrl}
+              onPress={onOpenImage} onLongPress={onLongPress} />
+          ))}
+        </View>
       ) : isImage ? (
         <ChatImage
           message={item}

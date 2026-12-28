@@ -96,6 +96,7 @@ import VoiceRecorder from "../../components/Chat/VoiceRecorder";
 import useChatReading from "../../components/Chat/useChatReading";
 import ChatExplorer from "../../components/Chat/ChatExplorer";
 import { chatRequest } from "../../service/chatExtras";
+import { albumRows, containsMessage, readablePhoto } from "../../utils/chatAlbums";
 import PhotoReview from "../../components/Chat/PhotoReview";
 import ImageViewer from "../../components/ImageViewer";
 import ComposerActionButton from "../../components/Chat/ComposerActionButton";
@@ -1230,7 +1231,7 @@ export default function ChatPage({ route }) {
       grouped.push(msg);
     });
 
-    return grouped.reverse();
+    return albumRows(grouped).reverse();
   }, [conversation, language, windowRows, reading.first]);
 
   // Inverted list: onEndReached fires at the top (oldest), so auto-load older history.
@@ -1318,7 +1319,7 @@ export default function ChatPage({ route }) {
     if (!oldestUnread) return;
 
     const idx = messages.findIndex(
-      (it) => it.type !== "date" && String(it.messageId) === String(oldestUnread.messageId)
+      (it) => it.type !== "date" && containsMessage(it, oldestUnread.messageId)
     );
     if (idx < 0) return;
 
@@ -1761,7 +1762,7 @@ export default function ChatPage({ route }) {
 
   const scrollToMessage = (messageId) => {
     const index = messages.findIndex(
-      (it) => it.type !== "date" && String(it.messageId) === String(messageId)
+      (it) => it.type !== "date" && containsMessage(it, messageId)
     );
     if (index < 0) {
       if (!messageId) return;
@@ -1795,7 +1796,7 @@ export default function ChatPage({ route }) {
     );
   };
 
-  const hasTarget = !!targetId && messages.some((item) => String(item.messageId) === targetId);
+  const hasTarget = !!targetId && messages.some((item) => containsMessage(item, targetId));
   useEffect(() => {
     if (!targetId || !conversation?.historyLoaded || !conversationType ||
         String(conversation.conversationId) !== String(conversationId) || anchorHandledRef.current === conversationId) return;
@@ -1871,7 +1872,7 @@ export default function ChatPage({ route }) {
   // it posted is newer and more likely still loaded, so it is the fallback.
   const jumpToNotice = (notice) => {
     const loaded = (id) =>
-      id != null && messages.some((it) => it.type !== "date" && String(it.messageId) === String(id));
+      id != null && messages.some((it) => it.type !== "date" && containsMessage(it, id));
     if (loaded(notice?.messageId)) return scrollToMessage(notice.messageId);
     if (loaded(notice?.noticeMessageId)) return scrollToMessage(notice.noticeMessageId);
     return scrollToMessage(notice?.messageId);
@@ -2530,6 +2531,19 @@ export default function ChatPage({ route }) {
 
   // Actions offered along the bottom of the full-screen photo. Same operations the
   // context menu exposes for an image, minus edit and translate, which are text-only.
+  const gallery = useMemo(() => imageViewer.visible
+    ? messages.slice().reverse().flatMap(m => m.photos || [m]).filter(readablePhoto)
+    : [], [imageViewer.visible, messages]);
+  const photoIndex = gallery.findIndex(m => m.messageId === imageViewer.message?.messageId);
+  const stepPhoto = async delta => {
+    const next = gallery[photoIndex + delta];
+    if (!next) return;
+    const uri = next.localPreviewUri || await resolveImageUrl(next.content);
+    if (!uri) return;
+    setImageViewer(prev => prev.visible && prev.message === imageViewer.message
+      ? { visible: true, message: next, uri } : prev);
+  };
+
   const imageViewerActions = useMemo(() => {
     const target = imageViewer.message;
     if (!target) return [];
@@ -3227,7 +3241,7 @@ export default function ChatPage({ route }) {
               isGroupAdmin={isGroupAdmin}
               canReply={!messagingBlocked}
               highlighted={
-                highlightedMessageId != null && String(item.messageId) === highlightedMessageId
+                highlightedMessageId != null && containsMessage(item, highlightedMessageId)
               }
             />
           );
@@ -3466,6 +3480,9 @@ export default function ChatPage({ route }) {
         visible={imageViewer.visible}
         uri={imageViewer.uri}
         actions={imageViewerActions}
+        index={photoIndex}
+        count={gallery.length}
+        onStep={stepPhoto}
         onClose={closeImageViewer}
       />
 
