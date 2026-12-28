@@ -1,17 +1,16 @@
-import React, { useContext, useEffect, useState, useCallback } from "react";
+import { Action, AdminCollection, CollectionBar, ui, useAdminList, colors } from "./AdminUI";
+import React, { useContext, useEffect, useState } from "react";
 import {
   View,
   Text,
-  FlatList,
   Image,
   TouchableOpacity,
-  Alert,
+  Modal,
   StyleSheet,
-  ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   fetchPictures,
@@ -28,57 +27,16 @@ import { showAlert } from "../../utils/showAlert";
 
 export default function ManagePicturesPage() {
   const navigation = useNavigation();
-  const [pictures, setPictures] = useState([]);
-  const [marker, setMarker] = useState(null);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [preview, setPreview] = useState(null);
   const { language } = useContext(LanguageContext);
-  const { width } = useWindowDimensions();
-  // 3 columns on wide screens (tablets/desktop), 2 otherwise; the list is
-  // re-keyed below because FlatList can't change numColumns on the fly.
-  const numColumns = width >= 768 ? 3 : 2;
-
+  const { width, fontScale } = useWindowDimensions();
+  const list = useAdminList(["pictures"], (marker) => fetchPictures("event", { size: 20, marker: marker || null }));
   useEffect(() => {
-    navigation.setOptions({
-      title: i18n.t("managePictures"),
-      headerBackTitle: i18n.t("back"),
-    });
-  }, [language]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadPictures(true);
-    }, [])
-  );
-
-  const loadPictures = async (replace = false) => {
-    if (!replace && (loading || !hasMore)) return;
-    setLoading(true);
-    setLoadError(false);
-    try {
-      const response = await fetchPictures("event", {
-        size: 20,
-        marker: replace ? null : marker,
-      });
-      const data = Array.isArray(response?.data) ? response.data : [];
-      setPictures((prev) =>
-        replace ? data : [...prev, ...data.filter((picture) => !prev.includes(picture))]
-      );
-      setMarker(response?.pagination?.nextMarker || null);
-      setHasMore(Boolean(response?.pagination?.hasMore));
-    } catch (error) {
-      console.error("Error fetching pictures:", error);
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
+    navigation.setOptions({ title: i18n.t("managePictures"), headerBackTitle: i18n.t("back") });
+  }, [navigation, language]);
 
   const handleDeletePicture = async (fileUrl) => {
-    console.log("fileurl: ", fileUrl);
     const fileName = fileUrl.split("/").pop().split("?")[0];
-    console.log("filename: ", fileName);
     const confirmed = await confirmAction({
       title: i18n.t("delete"),
       message: i18n.t("areYouSure"),
@@ -91,7 +49,7 @@ export default function ManagePicturesPage() {
 
     try {
       await deletePicture(fileName, "event");
-      setPictures(pictures.filter((p) => p !== fileUrl));
+      list.refresh();
     } catch (error) {
       showAlert(i18n.t("error"), i18n.t("deletePicFailed"), [
         { text: i18n.t("ok") },
@@ -100,81 +58,32 @@ export default function ManagePicturesPage() {
   };
 
   return (
-    <View style={styles.screen}>
-      <FlatList
-        contentContainerStyle={styles.container}
-        data={pictures}
-        key={numColumns}
-        keyExtractor={(item) => item}
-        numColumns={numColumns}
-        onEndReached={() => loadPictures(false)}
-        onEndReachedThreshold={0.3}
-        ListFooterComponent={
-          loading ? (
-            <ActivityIndicator style={{ marginVertical: 16 }} />
-          ) : loadError && pictures.length > 0 ? (
-            <View style={styles.errorState}>
-              <Text style={styles.noPicturesText}>{i18n.t("loadPicturesFailed")}</Text>
-              <TouchableOpacity style={styles.retryButton} onPress={() => loadPictures(false)}>
-                <Text style={styles.retryText}>{i18n.t("tryAgain")}</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null
+    <>
+      <AdminCollection list={list} empty={i18n.t("noPics")} columns={width >= 768 ? 3 : fontScale > 1.5 ? 1 : 2}
+        toolbar={
+          <CollectionBar label={i18n.t("addPic")} limit={20} limitLabel={i18n.t("picLimit")}
+            count={list.data && list.items.length} onRefresh={list.refresh} onAdd={() => navigation.navigate("AddPicture")} />
         }
-        ListEmptyComponent={
-          !loading ? (
-            loadError ? (
-              <View style={styles.errorState}>
-                <Text style={styles.noPicturesText}>{i18n.t("loadPicturesFailed")}</Text>
-                <TouchableOpacity style={styles.retryButton} onPress={() => loadPictures(true)}>
-                  <Text style={styles.retryText}>{i18n.t("tryAgain")}</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <Text style={styles.noPicturesText}>{i18n.t("noPics")}</Text>
-            )
-          ) : null
-        }
-        renderItem={({ item: picture }) => (
-            <View
-              style={[
-                styles.imageContainer,
-                numColumns === 3 ? styles.imageContainerThreeCol : styles.imageContainerTwoCol,
-              ]}
-            >
-              {/* Stripped of its signature before caching: the listing signs every
-                  URL afresh, so the raw one is a different cache key each load. */}
-              <CachedImage
-                uri={String(picture).split("?")[0]}
-                type="event"
-                style={styles.image}
-                resizeMode="contain"
-                onError={() => console.error("Error loading image:", picture)}
-              />
-              <TouchableOpacity
-                style={styles.deleteButton}
-                onPress={() => handleDeletePicture(picture)}
-              >
-                <Ionicons name="trash" size={25} color="white" />
-              </TouchableOpacity>
-            </View>
-        )}
-      />
-
-      {pictures.length < 20 ? (
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => navigation.navigate("AddPicture")}
-        >
-          <Ionicons name="add" size={30} color="white" />
-          <Text style={styles.addButtonText}>{i18n.t("addPic")}</Text>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity style={styles.addButtonDisabled} disabled={true}>
-          <Text style={styles.addButtonText}>{i18n.t("picLimit")}</Text>
-        </TouchableOpacity>
-      )}
-    </View>
+        renderItem={({ item }) => (
+          <View style={[ui.card, { padding: 8, gap: 8 }]}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={i18n.t("preview")}
+              onPress={() => setPreview(item)}>
+              <CachedImage uri={item.split("?")[0]} type="event" resizeMode="cover"
+                style={{ width: "100%", aspectRatio: 1, borderRadius: 12, backgroundColor: colors.paper }} />
+              <View style={styles.expand}><Ionicons name="expand" size={16} color="white" /></View>
+            </TouchableOpacity>
+            <Action label={i18n.t("delete")} icon="trash-outline" tone="danger"
+              onPress={() => handleDeletePicture(item)} />
+          </View>
+        )} />
+      <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
+        <View style={styles.viewer}>
+          {preview && <CachedImage uri={preview.split("?")[0]} type="event" resizeMode="contain"
+            style={{ width: "100%", flex: 1 }} />}
+          <Action icon="close" label={i18n.t("adminClose")} onPress={() => setPreview(null)} />
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -256,8 +165,6 @@ export function AddPicturePage() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f5f5f5" },
-  container: { flexGrow: 1, padding: 20, backgroundColor: "#f5f5f5" },
   header: { fontSize: 24, fontWeight: "bold", marginBottom: 20 },
   subHeader: {
     fontSize: 18,
@@ -265,58 +172,8 @@ const styles = StyleSheet.create({
   },
   // Width follows the live column count (see numColumns), not the platform,
   // so rotation/resize can move between 2 and 3 columns without overflow.
-  imageContainer: {
-    aspectRatio: 1,
-    marginBottom: 15,
-    marginHorizontal: "1%",
-    position: 'relative', // Keeps delete button anchored to this container
-  },
-  imageContainerTwoCol: {
-    width: "48%",
-  },
-  imageContainerThreeCol: {
-    width: "31%",
-    maxWidth: 350, // Prevents images from getting too big
-  },
-  image: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 10,
-    backgroundColor: '#ddd',
-  },
-  deleteButton: {
-    position: "absolute",
-    top: 8,                // Adjusted to stay inside the image corner
-    right: 8,              // Adjusted to stay inside the image corner
-    backgroundColor: "rgba(255, 0, 0, 0.8)", // Semi-transparent red
-    padding: 6,
-    borderRadius: 20,
-    zIndex: 10,
-  },
-  addButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#007bff",
-    padding: 15,
-    borderRadius: 10,
-    marginTop: 20,
-  },
-  addButtonDisabled: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#ccc",
-    padding: 15,
-    borderRadius: 10,
-    marginTop: 20,
-  },
-  addButtonText: {
-    color: "white",
-    fontSize: 16,
-    fontWeight: "bold",
-    marginLeft: 10,
-  },
+  viewer: { flex: 1, backgroundColor: "rgba(8,20,35,0.95)", paddingVertical: 52, gap: 16, alignItems: "center" },
+  expand: { position: "absolute", bottom: 8, right: 8, backgroundColor: "#162F46A0", borderRadius: 10, padding: 7 },
   uploadContainer: {
     flex: 1,
     padding: 20,
@@ -367,26 +224,5 @@ const styles = StyleSheet.create({
   },
   disabledButton: {
     backgroundColor: "#ccc",
-  },
-  noPicturesText: {
-    fontSize: 18,
-    color: "gray",
-    marginTop: 20,
-    textAlign: "center",
-  },
-  errorState: {
-    alignItems: "center",
-    paddingHorizontal: 20,
-  },
-  retryButton: {
-    backgroundColor: "#007AFF",
-    borderRadius: 6,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    marginTop: 10,
-  },
-  retryText: {
-    color: "white",
-    fontWeight: "600",
   },
 });

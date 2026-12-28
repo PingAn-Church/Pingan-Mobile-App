@@ -1,3 +1,4 @@
+import { Action, colors, ui } from "./AdminUI";
 import React, {
   useEffect,
   useState,
@@ -58,10 +59,7 @@ export default function ProfilePage() {
   const { newMemberCount } = useAdminAlerts();
   const termsCopy = TERMS_COPY[language] || TERMS_COPY.en;
 
-  // On tablets/iPad the percentage-sized grid buttons balloon and push the admin,
-  // instructor, and profile sections far apart. On wide screens use fixed compact
-  // buttons and tighter section spacing so the layout stays dense.
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const isWideScreen = width >= 768;
 
   useEffect(() => {
@@ -108,70 +106,49 @@ export default function ProfilePage() {
     }, [user])
   );
 
-  const options = [
-    {
-      titleKey: "manageNews",
-      screen: "ManageAnnouncements",
-      icon: "campaign",
-    },
-    {
-      titleKey: "applicationsInbox",
-      screen: "ManageApplications",
-      icon: "description",
-    },
-    {
-      titleKey: "manageVideos",
-      screen: "ManageVideos",
-      icon: "videocam",
-    },
-    {
-      titleKey: "manageEvents",
-      screen: "ManageEvents",
-      icon: "event",
-    },
-    { titleKey: "manageEventPics", screen: "ManagePictures", icon: "image" },
-    {
-      titleKey: "manageReporting",
-      screen: "ManageReporting",
-      icon: "report",
-    },
-    {
-      titleKey: "manageAdmins",
-      screen: "ManageAdmins",
-      icon: "admin-panel-settings",
-    },
-    {
-      titleKey: "manageInstructors",
-      screen: "ManageInstructors",
-      icon: "school",
-    },
-    {
-      titleKey: "manageUsers",
-      screen: "ManageUsers",
-      icon: "groups",
-      // Sign-ups waiting to be verified. The Settings tab badge says something
-      // is waiting; this says which of the nine tiles to open.
-      badge: newMemberCount,
-    },
+  const tools = [
+    { label: "membersAndRoles", color: colors.teal, tint: colors.mint, items: [
+      ["manageUsers", "ManageUsers", "groups"],
+      ["manageAdmins", "ManageAdmins", "admin-panel-settings"],
+      ["manageInstructors", "ManageInstructors", "school"],
+    ] },
+    { label: "adminOperations", color: colors.blue, tint: colors.sky, items: [
+      ["applicationsInbox", "ManageApplications", "description"],
+      ["manageEvents", "ManageEvents", "event"],
+      ["manageReporting", "ManageReporting", "flag"],
+    ] },
+    { label: "adminMedia", color: colors.amber, tint: colors.sand, items: [
+      ["manageNews", "ManageAnnouncements", "campaign"],
+      ["manageVideos", "ManageVideos", "videocam"],
+      ["manageEventPics", "ManagePictures", "image"],
+    ] },
   ];
+  const teaching = { label: "instructorControls", color: colors.teal, tint: colors.mint, items: [
+    ["courseManagement", "CourseManagement", "library-books"],
+    ["courseStats", "CourseStats", "insights"],
+    ["quizGrading", "QuizGrading", "grading"],
+  ] };
 
-  const instructorOptions = [
-    {
-      titleKey: "courseManagement",
-      screen: "CourseManagement",
-      icon: "library-books",
-    },
-    {
-      titleKey: "courseStats",
-      screen: "CourseStats",
-      icon: "insights",
-    },
-    {
-      titleKey: "quizGrading",
-      screen: "QuizGrading",
-      icon: "grading",
-    },
-  ];
+  const renderTools = ({ label, color, tint, items }) => (
+    <View key={label} style={styles.toolGroup}>
+      <Text style={[ui.meta, { fontWeight: "700" }]}>{i18n.t(label)}</Text>
+      <View style={styles.gridContainer}>
+        {items.map(([titleKey, screen, icon]) => (
+          <TouchableOpacity
+            key={screen}
+            accessibilityRole="button"
+            style={[styles.optionButton, { flexBasis: fontScale > 1.45 ? 145 : 88 }]}
+            onPress={() => navigation.navigate(screen)}
+          >
+            <View style={[styles.toolIcon, { backgroundColor: tint }]}>
+              <MaterialIcons name={icon} size={24} color={color} />
+            </View>
+            <Text style={styles.optionText}>{i18n.t(titleKey)}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
 
   const handlePressLogout = async () => {
   try {
@@ -356,55 +333,19 @@ export default function ProfilePage() {
         </View>
 
         {user?.admin && (
-          <View style={[styles.adminContainer, isWideScreen && styles.adminContainerWide]}>
-            <Text style={[styles.subHeader, isWideScreen && styles.subHeaderWide]}>{i18n.t("adminControls")}</Text>
-            <View style={{ flexShrink: 1 }}>
-              <View style={[styles.gridContainer, isWideScreen && styles.gridContainerWide]}>
-                {options.map((option, index) => (
-                  <TouchableOpacity
-                    key={index}
-                    style={[styles.optionButton, isWideScreen && styles.optionButtonWide]}
-                    onPress={() => navigation.navigate(option.screen)}
-                  >
-                    <MaterialIcons name={option.icon} size={40} color="white" />
-                    <Text style={styles.optionText}>
-                      {i18n.t(option.titleKey)}
-                    </Text>
-                    {option.badge > 0 && (
-                      <View style={styles.optionBadge}>
-                        <Text style={styles.optionBadgeText}>
-                          {option.badge > 99 ? "99+" : option.badge}
-                        </Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                ))}
-              </View>
+          <>
+            <View style={ui.between}>
+              <Text style={styles.subHeader}>{i18n.t("adminControls")}</Text>
+              {newMemberCount > 0 && (
+                <Action tone="primary" icon="person-add-outline"
+                  label={i18n.t("awaitingReview") + " · " + newMemberCount}
+                  onPress={() => navigation.navigate("ManageUsers", { pendingOnly: true })} />
+              )}
             </View>
-          </View>
+            <View style={styles.toolGroups}>{tools.map(renderTools)}</View>
+          </>
         )}
-
-        {(user?.admin || user?.instructor) && (
-          <View style={[styles.adminContainer, isWideScreen && styles.adminContainerWide]}>
-            <Text style={[styles.subHeader, isWideScreen && styles.subHeaderWide]}>{i18n.t("instructorControls")}</Text>
-            <View style={{ flexShrink: 1 }}>
-              <View style={[styles.gridContainer, styles.instructorGrid, isWideScreen && styles.gridContainerWide]}>
-                {instructorOptions.map((option, index) => (
-                  <TouchableOpacity
-                    key={index}
-                    style={[styles.optionButton, isWideScreen && styles.optionButtonWide]}
-                    onPress={() => navigation.navigate(option.screen)}
-                  >
-                    <MaterialIcons name={option.icon} size={40} color="white" />
-                    <Text style={styles.optionText}>
-                      {i18n.t(option.titleKey)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </View>
-        )}
+        {(user?.admin || user?.instructor) && <View style={styles.toolGroups}>{renderTools(teaching)}</View>}
 
         <View style={styles.profileContainer}>
           <Text style={[styles.subHeader, isWideScreen && styles.subHeaderWide]}>{i18n.t("profile")}</Text>
@@ -813,31 +754,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#f5f5f5",
     padding: 15,
   },
-  adminContainer: {
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 0,
-    paddingBottom: 0,
-    alignItems: "stretch",
-  },
-  // Wide-screen (tablet/iPad) overrides: tighten the vertical rhythm so the admin,
-  // instructor, and profile sections sit close together instead of spreading out.
-  adminContainerWide: {
-    paddingTop: 4,
-  },
-  subHeaderWide: {
-    marginVertical: 4,
-  },
-  gridContainerWide: {
-    marginTop: 6,
-  },
-  // Fixed compact squares instead of ~31% of a wide screen (which balloons to
-  // ~240px buttons, only 3 per row); ~140px fits 5–6 per row and keeps rows short.
-  optionButtonWide: {
-    width: 140,
-    flexBasis: 140,
-    marginBottom: 8,
-  },
+  subHeaderWide: { marginVertical: 4 },
+  toolGroups: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginBottom: 18 },
+  toolGroup: { flexBasis: 310, flexGrow: 1, flexShrink: 1, gap: 9 },
+  toolIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 14 },
   profileContainer: {
     padding: 10,
     borderRadius: 10,
@@ -907,60 +827,12 @@ const styles = StyleSheet.create({
     color: "#333",
     fontWeight: "bold",
   },
-  gridContainer: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "flex-start",
-    alignContent: "flex-start",
-    alignSelf: "flex-start",
-    marginTop: 10,
-    marginBottom: 0,
-    gap: 10,
-  },
-  // The instructor grid often has a single item; stretch it to the full row so
-  // the button's percentage width resolves the same as the admin buttons
-  // instead of collapsing around its content.
-  instructorGrid: {
-    alignSelf: "stretch",
-  },
+  gridContainer: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   optionButton: {
-    width: "45%",
-    flexBasis: "31%",
-    aspectRatio: 1,
-    backgroundColor: "#007bff",
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 10,
-    marginBottom: 15,
-    paddingHorizontal: 5,
+    flexGrow: 1, flexShrink: 1, backgroundColor: "white", alignItems: "center",
+    borderRadius: 16, borderColor: colors.line, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 6, gap: 8,
   },
-  optionText: {
-    color: "white",
-    fontSize: 16,
-    fontWeight: "bold",
-    marginTop: 5,
-    textAlign: "center",
-    flexWrap: "wrap",
-  },
-  // Matches the unread pill on a conversation row in ChatHomePage, so a count on
-  // an admin tile reads the same way as a count anywhere else in the app.
-  optionBadge: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 6,
-    borderRadius: 11,
-    backgroundColor: "#e74c3c",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  optionBadgeText: {
-    color: "white",
-    fontSize: 12,
-    fontWeight: "700",
-  },
+  optionText: { color: colors.ink, fontSize: 14, fontWeight: "600", textAlign: "center" },
   logoutButton: {
     backgroundColor: "#e74c3c",
     paddingVertical: 12,

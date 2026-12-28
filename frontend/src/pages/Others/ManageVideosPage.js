@@ -1,19 +1,17 @@
 import { showAlert } from "../../utils/showAlert";
-import React, { useState, useContext, useEffect, useCallback } from "react";
+import { Action, AdminCollection, CollectionBar, ui, useAdminList, colors } from "./AdminUI";
+import React, { useState, useContext, useEffect } from "react";
 import {
   View,
   Text,
   TextInput,
-  Button,
-  Alert,
   TouchableOpacity,
-  FlatList,
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
 import PlatformWebView from "../../components/PlatformWebView";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 import { addVideo, fetchVideos, deleteVideo } from "../../service/VideoService";
 import { confirmAction } from "../../utils/confirmAction";
 import i18n from "../../../i18n";
@@ -26,50 +24,13 @@ const getEmbedUrl = (videoId, type) => {
 };
 
 export default function ManageVideosPage() {
-  const [videos, setVideos] = useState([]);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
+  const [preview, setPreview] = useState(null);
   const navigation = useNavigation();
   const { language } = useContext(LanguageContext);
-
+  const list = useAdminList(["videos"], (page) => fetchVideos({ page, size: 10 }));
   useEffect(() => {
-    navigation.setOptions({
-      title: i18n.t("manageVideos"),
-      headerBackTitle: i18n.t("back"),
-    });
-  }, [language]);
-
-  const loadVideos = async (nextPage = 0, replace = false) => {
-    if (!replace && (loading || !hasMore)) return;
-    setLoading(true);
-    try {
-      const response = await fetchVideos({ page: nextPage, size: 10 });
-      const fetchedVideos = Array.isArray(response?.data) ? response.data : [];
-      setVideos((prev) =>
-        replace
-          ? fetchedVideos
-          : [...prev, ...fetchedVideos.filter((video) => !prev.some((p) => p.id === video.id))]
-      );
-      setPage(Number.isFinite(Number(response?.pagination?.page)) ? Number(response.pagination.page) : nextPage);
-      setHasMore(Boolean(response?.pagination?.hasMore));
-    } catch (error) {
-      showAlert(i18n.t("error"), i18n.t("loadVideoFailed"), [
-        { text: i18n.t("ok") },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useFocusEffect(
-    useCallback(() => {
-      setVideos([]);
-      setPage(0);
-      setHasMore(true);
-      loadVideos(0, true);
-    }, [])
-  );
+    navigation.setOptions({ title: i18n.t("manageVideos"), headerBackTitle: i18n.t("back") });
+  }, [navigation, language]);
 
   const handleDeleteVideo = async (id) => {
     const confirmed = await confirmAction({
@@ -84,7 +45,7 @@ export default function ManageVideosPage() {
 
     try {
       await deleteVideo(id);
-      loadVideos(0, true);
+      list.refresh();
     } catch (error) {
       showAlert(i18n.t("error"), i18n.t("deleteVideoFailed"), [
         { text: i18n.t("ok") },
@@ -93,42 +54,34 @@ export default function ManageVideosPage() {
   };
 
   return (
-    <View style={styles.container}>
-      <FlatList
-        contentContainerStyle={styles.scrollContainer}
-        data={videos}
-        keyExtractor={(item) => String(item.id)}
-        onEndReached={() => loadVideos(page + 1, false)}
-        onEndReachedThreshold={0.3}
-        ListFooterComponent={loading ? <ActivityIndicator style={{ marginVertical: 16 }} /> : null}
-        renderItem={({ item: video }) => (
-          <View style={styles.videoWrapper}>
-            <View style={styles.videoContainer}>
-              <PlatformWebView
-                source={{ uri: getEmbedUrl(video.videoId, video.videoType) }}
-                style={styles.video}
-                javaScriptEnabled
-                domStorageEnabled
-              />
-              <TouchableOpacity
-                onPress={() => handleDeleteVideo(video.id)}
-                style={styles.deleteButton}
-              >
-                <Ionicons name="trash-outline" size={24} color="white" />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.videoTitle}>{video.title}</Text>
+    <AdminCollection list={list} empty={i18n.t("noVideos")} toolbar={
+      <CollectionBar label={i18n.t("addVideo")} count={list.total}
+        onRefresh={list.refresh} onAdd={() => navigation.navigate("AddVideo")} />
+    } renderItem={({ item }) => {
+      const open = preview === item.id;
+      return (
+        <View style={ui.card}>
+          <View style={ui.row}>
+            <Ionicons name="videocam-outline" size={19} color={colors.teal} />
+            <Text style={[ui.meta, { fontWeight: "700", color: colors.teal }]}>{item.videoType}</Text>
+            <Text style={ui.meta} selectable>{item.videoId}</Text>
           </View>
-        )}
-      />
-
-      <TouchableOpacity
-        style={styles.addButton}
-        onPress={() => navigation.navigate("AddVideo")}
-      >
-        <Ionicons name="add-circle" size={40} color="white" />
-      </TouchableOpacity>
-    </View>
+          <Text style={ui.title}>{item.title}</Text>
+          {open && (
+            <View style={{ aspectRatio: 16 / 9, overflow: "hidden", borderRadius: 12, width: "100%" }}>
+              <PlatformWebView source={{ uri: getEmbedUrl(item.videoId, item.videoType) }}
+                style={{ flex: 1 }} javaScriptEnabled domStorageEnabled />
+            </View>
+          )}
+          <View style={ui.row}>
+            <Action icon={open ? "close" : "play"} label={i18n.t(open ? "adminClose" : "preview")}
+              onPress={() => setPreview(open ? null : item.id)} tone="primary" />
+            <Action icon="trash-outline" tone="danger" label={i18n.t("delete")}
+              onPress={() => handleDeleteVideo(item.id)} />
+          </View>
+        </View>
+      );
+    }} />
   );
 }
 
@@ -239,45 +192,10 @@ const styles = StyleSheet.create({
     padding: 20,
     backgroundColor: "#f5f5f5",
   },
-  scrollContainer: {
-    flexGrow: 1,
-  },
-  videoWrapper: {
-    marginBottom: 15,
-    alignItems: "center",
-  },
   header: {
     fontSize: 20,
     fontWeight: "bold",
     marginBottom: 20,
-  },
-  videoContainer: {
-    marginBottom: 5,
-    borderRadius: 10,
-    overflow: "hidden",
-    backgroundColor: "#000",
-    position: "relative",
-    width: "100%",
-    aspectRatio: 16 / 9,
-  },
-  video: {
-    flex: 1,
-  },
-  deleteButton: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    backgroundColor: "red",
-    padding: 10,
-    borderRadius: 20,
-  },
-  addButton: {
-    position: "absolute",
-    bottom: 30,
-    right: 30,
-    backgroundColor: "#007bff",
-    padding: 10,
-    borderRadius: 50,
   },
   input: {
     // minHeight, not height: a fixed box clips the text at large system fonts.
@@ -297,12 +215,6 @@ const styles = StyleSheet.create({
     padding: 10,
     backgroundColor: "#fff",
     fontSize: 16,
-  },
-  videoTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    marginBottom: 10,
-    textAlign: "center",
   },
   addButton2: {
     backgroundColor: "#007BFF",

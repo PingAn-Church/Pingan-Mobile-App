@@ -1,14 +1,11 @@
-import React, { useCallback, useEffect, useContext, useState, useRef } from "react";
+import { Action, AdminCollection, CollectionBar, Filters, colors, ui, useAdminList } from "./AdminUI";
+import React, { useEffect, useContext, useState, useRef } from "react";
 import {
   View,
   Text,
-  FlatList,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   TextInput,
-  Button,
-  ScrollView,
   Switch,
   Animated,
   LayoutAnimation,
@@ -140,46 +137,14 @@ function SegmentedChoice({ options, value, onChange }) {
 
 export default function ManageEventsPage() {
   const navigation = useNavigation();
-  const [upcomingEvents, setUpcomingEvents] = useState([]);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
   const { language } = useContext(LanguageContext);
+  const [status, setStatus] = useState("upcoming");
+  const list = useAdminList(["events", status], (page) =>
+    getAllEvents({ status, page, size: 20, sort: status === "past" ? "startAt,desc" : "startAt,asc" }));
 
   useEffect(() => {
-    navigation.setOptions({
-      title: i18n.t("manageUpcomingEvents"),
-      headerBackTitle: i18n.t("back"),
-    });
-  }, [language]);
-
-  const loadEvents = useCallback(async (nextPage = 0, replace = false) => {
-    if (loading && !replace) return;
-    setLoading(true);
-    try {
-      const response = await getAllEvents({
-        status: "upcoming",
-        page: nextPage,
-        size: 20,
-        sort: "startAt,asc",
-      });
-      const items = Array.isArray(response?.data) ? response.data : [];
-      setUpcomingEvents((prev) =>
-        replace ? items : [...prev, ...items.filter((event) => !prev.some((p) => p.id === event.id))]
-      );
-      setPage(Number.isFinite(Number(response?.pagination?.page)) ? Number(response.pagination.page) : nextPage);
-      setHasMore(Boolean(response?.pagination?.hasMore));
-    } catch (err) {
-      console.error("Failed to load events:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [loading]);
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener("focus", () => loadEvents(0, true));
-    return unsubscribe;
-  }, [navigation, loadEvents]);
+    navigation.setOptions({ title: i18n.t("manageEvents"), headerBackTitle: i18n.t("back") });
+  }, [navigation, language]);
 
   const handleDelete = async (eventId) => {
     const confirmed = await confirmAction({
@@ -194,56 +159,45 @@ export default function ManageEventsPage() {
 
     try {
       await deleteEvent(eventId);
-      loadEvents(0, true);
+      list.refresh();
     } catch (err) {
-      console.error("Failed to delete:", err);
+      showAlert(i18n.t("error"), i18n.t("somethingWentWrong"));
     }
   };
 
-  const renderItem = ({ item }) => (
-    <TouchableOpacity
-      style={styles.eventItem}
-      onPress={() => navigation.navigate("EventForm", { event: item })}
-    >
-      <View>
-        <Text style={styles.title}>{item.title}</Text>
-        <Text style={styles.subtitle}>
-          {item.date} | {item.startTime} - {item.endTime}
-        </Text>
-        <Text style={styles.subtitle}>{item.location}</Text>
-        {item.registrationEnabled && (
-          <Text style={styles.registrationLine}>
-            {i18n.t("eventRegistration")} · {formatRegisteredCount(item)}
-          </Text>
-        )}
-      </View>
-      <TouchableOpacity onPress={() => handleDelete(item.id)}>
-        <Ionicons name="trash-outline" size={24} color="red" />
-      </TouchableOpacity>
-    </TouchableOpacity>
-  );
-
   return (
-    <View style={styles.container}>
-      <FlatList
-        data={upcomingEvents}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={renderItem}
-        contentContainerStyle={{ paddingBottom: 80 }}
-        onEndReached={() => {
-          if (!loading && hasMore) loadEvents(page + 1, false);
-        }}
-        onEndReachedThreshold={0.3}
-        ListFooterComponent={loading ? <ActivityIndicator style={{ marginVertical: 12 }} /> : null}
-        ListEmptyComponent={!loading ? <Text style={styles.noData}>{i18n.t("noUpcomingEvents")}</Text> : null}
-      />
-      <TouchableOpacity
-        style={styles.createButton}
-        onPress={() => navigation.navigate("EventForm")}
-      >
-        <Text style={styles.buttonText}>+ {i18n.t("createEvent")}</Text>
-      </TouchableOpacity>
-    </View>
+    <AdminCollection list={list} empty={i18n.t("noEvents")} toolbar={
+      <>
+        <CollectionBar label={i18n.t("createEvent")} count={list.total} onRefresh={list.refresh}
+          onAdd={() => navigation.navigate("EventForm")} />
+        <Filters options={["upcoming", "past"].map((key) => ({ key, label: i18n.t(key) }))}
+          value={status} onChange={setStatus} />
+      </>
+    } renderItem={({ item }) => (
+      <View style={ui.card}>
+        <View style={ui.row}>
+          <Ionicons name="calendar-outline" size={19} color={colors.teal} />
+          <Text style={[ui.meta, { color: colors.teal, fontWeight: "700" }]}>{item.date}</Text>
+          <Text style={ui.meta}>{item.startTime} – {item.endTime}</Text>
+        </View>
+        <Text style={ui.title}>{item.title}</Text>
+        <View style={ui.row}>
+          <Ionicons name="location-outline" size={17} color={colors.muted} />
+          <Text style={ui.meta}>{item.location}</Text>
+        </View>
+        {item.registrationEnabled && <Text style={ui.meta}>{formatRegisteredCount(item)}</Text>}
+        <View style={ui.row}>
+          <Action icon="open-outline" tone="primary" label={i18n.t("adminDetails")}
+            onPress={() => navigation.navigate("Events Detail", { eventId: item.id })} />
+          {status === "upcoming" && <Action icon="pencil" label={i18n.t("edit")}
+            onPress={() => navigation.navigate("EventForm", { event: item })} />}
+          <Action icon="copy-outline" label={i18n.t("duplicateEvent")}
+            onPress={() => navigation.navigate("EventForm", { template: item })} />
+          {status === "upcoming" && <Action icon="trash-outline" tone="danger"
+            label={i18n.t("delete")} onPress={() => handleDelete(item.id)} />}
+        </View>
+      </View>
+    )} />
   );
 }
 
@@ -251,14 +205,15 @@ export function EventFormPage() {
   const navigation = useNavigation();
   const route = useRoute();
   const editingEvent = route.params?.event || null;
+  const seed = editingEvent || route.params?.template;
 
   const [eventData, setEventData] = useState({
-    title: editingEvent?.title || "",
-    description: editingEvent?.description || "",
+    title: seed?.title || "",
+    description: seed?.description || "",
     date: editingEvent?.date || "",
-    startTime: editingEvent?.startTime || "",
-    endTime: editingEvent?.endTime || "",
-    location: editingEvent?.location || "",
+    startTime: seed?.startTime || "",
+    endTime: seed?.endTime || "",
+    location: seed?.location || "",
   });
 
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -270,13 +225,13 @@ export function EventFormPage() {
   // Optional sign-up. Prefilled from the list item when editing (the summary
   // carries these three), defaults off for a new event.
   const [registrationEnabled, setRegistrationEnabled] = useState(
-    !!editingEvent?.registrationEnabled
+    !!seed?.registrationEnabled
   );
   const [registrationCapacity, setRegistrationCapacity] = useState(
-    editingEvent?.registrationCapacity ? String(editingEvent.registrationCapacity) : ""
+    seed?.registrationCapacity ? String(seed.registrationCapacity) : ""
   );
   const [registrantVisibility, setRegistrantVisibility] = useState(
-    editingEvent?.registrantVisibility || "ADMINS"
+    seed?.registrantVisibility || "ADMINS"
   );
 
   const toggleRegistration = (value) => {
@@ -730,29 +685,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginBottom: 10,
   },
-  eventItem: {
-    backgroundColor: "#fff",
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 10,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    elevation: 2,
-  },
-  title: { fontSize: 18, fontWeight: "bold" },
-  subtitle: { fontSize: 16, color: "#333" },
-  registrationLine: { fontSize: 14, color: "#007bff", marginTop: 4 },
-  createButton: {
-    backgroundColor: "#007bff",
-    paddingVertical: 14,
-    borderRadius: 10,
-    position: "absolute",
-    bottom: 20,
-    left: 20,
-    right: 20,
-    alignItems: "center",
-  },
   submitButton: {
     backgroundColor: "#007bff",
     paddingVertical: 12,
@@ -829,11 +761,5 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 18,
     fontWeight: "bold",
-  },
-  noData: {
-    fontSize: 16,
-    color: "gray",
-    textAlign: "center",
-    marginVertical: 20,
   },
 });

@@ -1,14 +1,14 @@
-import React, { useContext, useState, useEffect, useCallback } from "react";
+import { Action, AdminCollection, CollectionBar, ui, useAdminList, Search } from "./AdminUI";
+import React, { useContext, useState, useEffect } from "react";
 import {
   View,
   Text,
-  FlatList,
   TouchableOpacity,
   Image,
   StyleSheet,
   TextInput,
 } from "react-native";
-import { useNavigation, useFocusEffect, useRoute } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import {
   getAllAnnouncements,
   createAnnouncement,
@@ -26,38 +26,21 @@ import CachedImage from "../../components/CachedImage";
 import ImageCropModal from "../../components/ImageCropModal";
 import { confirmAction } from "../../utils/confirmAction";
 import { showAlert } from "../../utils/showAlert";
-import { MaterialIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import i18n from "../../../i18n";
 import { LanguageContext } from "../../context/LanguageContext";
 
 export default function ManageAnnouncementsPage() {
   const navigation = useNavigation();
-  const [announcements, setAnnouncements] = useState([]);
   const { language } = useContext(LanguageContext);
+  const [search, setSearch] = useState("");
+  const list = useAdminList(["announcements"], async () => ({ data: await getAllAnnouncements() }));
+  const matches = list.items.filter((item) =>
+    [item.title, item.announcementLink].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
 
   useEffect(() => {
-    navigation.setOptions({
-      title: i18n.t("manageAnnouncements"),
-      headerBackTitle: i18n.t("back"),
-    });
-  }, [language]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadAnnouncements();
-    }, [])
-  );
-
-  // Covers stay as their stored object path here; CachedImage signs them once and
-  // then serves the local copy, so revisiting this screen costs no downloads.
-  const loadAnnouncements = async () => {
-    try {
-      setAnnouncements(await getAllAnnouncements());
-    } catch (error) {
-      console.error("Error fetching announcements:", error);
-    }
-  };
+    navigation.setOptions({ title: i18n.t("manageAnnouncements"), headerBackTitle: i18n.t("back") });
+  }, [navigation, language]);
 
   const handleDeleteAnnouncement = async (announcement) => {
     const confirmed = await confirmAction({
@@ -74,8 +57,7 @@ export default function ManageAnnouncementsPage() {
       // The backend removes the image only after the DB delete commits.
       await deleteAnnouncement(announcement.id);
 
-      // Update UI
-      setAnnouncements(announcements.filter((a) => a.id !== announcement.id));
+      list.refresh();
     } catch (error) {
       showAlert(i18n.t("error"), i18n.t("deleteAnnouncementFailed"), [
         { text: i18n.t("ok") },
@@ -84,51 +66,28 @@ export default function ManageAnnouncementsPage() {
   };
 
   return (
-    <View style={styles.container}>
-      <FlatList
-        data={announcements}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={({ item }) => (
-          <View style={styles.announcementContainer}>
-            <CachedImage
-              uri={item.imageUrl}
-              type="announcement"
-              style={styles.image}
-            />
-            <Text style={styles.title}>{item.title}</Text>
-            <TouchableOpacity
-              style={styles.rowAction}
-              onPress={() => navigation.navigate("EditAnnouncement", { announcement: item })}
-            >
-              <MaterialIcons name="edit" size={24} color="#007BFF" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.rowAction}
-              onPress={() => handleDeleteAnnouncement(item)}
-            >
-              <MaterialIcons name="delete" size={24} color="red" />
-            </TouchableOpacity>
+    <AdminCollection list={list} data={matches} empty={i18n.t(search ? "noMatches" : "noAnnouncements")}
+      toolbar={
+        <>
+          <CollectionBar label={i18n.t("addAnnouncement")} onAdd={() => navigation.navigate("AddAnnouncement")}
+            onRefresh={list.refresh} count={list.data && list.items.length} limit={10} limitLabel={i18n.t("announcementLimit")} />
+          <Search value={search} onChange={setSearch} placeholder={i18n.t("adminSearchNews")} />
+        </>
+      }
+      renderItem={({ item }) => (
+        <View style={ui.card}>
+          <CachedImage uri={item.imageUrl} type="announcement" resizeMode="contain"
+            style={{ width: "100%", aspectRatio: 2.4, borderRadius: 12 }} />
+          <Text style={ui.title}>{item.title}</Text>
+          {!!item.announcementLink && <Text style={ui.meta} numberOfLines={2} selectable>{item.announcementLink}</Text>}
+          <View style={ui.row}>
+            <Action tone="primary" label={i18n.t("edit")} icon="pencil"
+              onPress={() => navigation.navigate("EditAnnouncement", { announcement: item })} />
+            <Action tone="danger" label={i18n.t("delete")} icon="trash-outline"
+              onPress={() => handleDeleteAnnouncement(item)} />
           </View>
-        )}
-      />
-
-      {announcements.length < 10 ? (
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => navigation.navigate("AddAnnouncement")}
-        >
-          <Text style={styles.addButtonText}>
-            + {i18n.t("addAnnouncement")}
-          </Text>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity style={styles.addButtonDisabled} disabled={true}>
-          <Text style={styles.addButtonText}>
-            {i18n.t("announcementLimit")}
-          </Text>
-        </TouchableOpacity>
-      )}
-    </View>
+        </View>
+      )} />
   );
 }
 
@@ -487,32 +446,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     textAlign: "center",
   },
-  announcementContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#f8f8f8",
-    padding: 10,
-    marginBottom: 10,
-    borderRadius: 8,
-    elevation: 2,
-  },
-  image: {
-    width: 60,
-    height: 60,
-    borderRadius: 8,
-    marginRight: 10,
-  },
-  title: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: "500",
-    marginRight: 2,
-    lineHeight: 24,
-  },
-  rowAction: {
-    paddingHorizontal: 6,
-    paddingVertical: 8,
-  },
   imageActionsRow: {
     flexDirection: "row",
     gap: 10,
@@ -568,8 +501,5 @@ const styles = StyleSheet.create({
     height: 200,
     borderRadius: 8,
     marginBottom: 10,
-  },
-  disabledButton: {
-    backgroundColor: "#ccc",
   },
 });

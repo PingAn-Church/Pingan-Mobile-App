@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused } from "@react-navigation/native";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -123,7 +123,7 @@ export function useAdminList(key, load, enabled = true) {
   });
   const items = React.useMemo(() => {
     const rows = query.data?.pages.flatMap((page) => page.data) || [];
-    return [...new Map(rows.map((item) => [item.id ?? item.split("?")[0], item])).values()];
+    return [...new Map(rows.map((item) => [typeof item === "string" ? item.split("?")[0] : item.id, item])).values()];
   }, [query.data]);
   return {
     ...query, items,
@@ -135,7 +135,47 @@ export function useAdminList(key, load, enabled = true) {
   };
 }
 
+export function AdminCollection({ list, toolbar, renderItem, empty, data = list.items, columns }) {
+  const { width, fontScale } = useWindowDimensions();
+  const count = columns || (width >= 760 && fontScale < 1.5 ? 2 : 1);
+  const { user } = useContext(UserContext);
+  if (!user?.admin) return <Text style={ui.center}>{i18n.t("notAuthorized")}</Text>;
+  return (
+    <FlatList
+      key={count} numColumns={count} style={ui.screen} contentContainerStyle={ui.list}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      data={data} keyExtractor={(item) => String(item.id ?? item)}
+      ListHeaderComponent={<View style={ui.toolbar}>{toolbar}</View>}
+      renderItem={(props) => count === 1 ? renderItem(props) : (
+        <View style={{ width: 100 / count + "%", paddingHorizontal: 4 }}>{renderItem(props)}</View>
+      )}
+      refreshing={list.isRefetching} onRefresh={list.refresh}
+      onEndReached={list.isError ? undefined : list.more} onEndReachedThreshold={0.3}
+      ListEmptyComponent={!data.length && list.items.length ? <Text style={[ui.meta, ui.center]}>{empty}</Text> : null}
+      ListFooterComponent={<ListStatus list={list} empty={empty} more />}
+    />
+  );
+}
+
+export function CollectionBar({ label, onAdd, count, limit, limitLabel, onRefresh }) {
+  const full = limit != null && count >= limit;
+  return (
+    <View style={ui.between}>
+      <View style={ui.row}>
+        {count != null && <Text style={ui.title}>{count}{limit ? " / " + limit : ""}</Text>}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={i18n.t("adminRefresh")}
+          onPress={onRefresh} style={ui.refresh}>
+          <Ionicons name="refresh-outline" size={20} color={colors.teal} />
+        </TouchableOpacity>
+      </View>
+      <Action tone="primary" icon={full ? "checkmark-circle-outline" : "add"}
+        label={full ? limitLabel : label} onPress={onAdd} disabled={full || (limit != null && count == null)} />
+    </View>
+  );
+}
+
 export const ui = StyleSheet.create({
+  refresh: { padding: 11, borderRadius: 14, backgroundColor: "white" },
   screen: { flex: 1, backgroundColor: colors.paper },
   list: { padding: 16, paddingBottom: 64, width: "100%", maxWidth: 1080, alignSelf: "center" },
   toolbar: { gap: 12, marginBottom: 14 },
