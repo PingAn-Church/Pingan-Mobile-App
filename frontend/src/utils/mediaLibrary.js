@@ -1,6 +1,5 @@
 import { Platform } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
-import { Asset, requestPermissionsAsync } from "expo-media-library";
 
 export const MEDIA_LIBRARY_PERMISSION_DENIED = "Media library permission denied";
 
@@ -34,6 +33,7 @@ const assertNativePlatform = () => {
  */
 export const saveImageToLibrary = async (localUri) => {
   assertNativePlatform();
+  const { Asset, requestPermissionsAsync } = require("expo-media-library");
 
   const androidApi = Platform.OS === "android" ? Number(Platform.Version) : null;
   const needsWritePermission =
