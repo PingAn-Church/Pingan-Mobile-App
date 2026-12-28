@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import { localDayString, parseLocalDay, timeInputValue } from "../../utils/calendarDate";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
   getAllEvents,
@@ -42,36 +43,13 @@ const formatWebTimeToAMPM = (timeString) => {
   });
 };
 
-// MOVE THIS TO THE TOP, ABOVE ManageEventsPage
 const convertToDateTime = (dateString, timeString) => {
-  if (!dateString || !timeString) return null;
-
-  try {
-    let hours, minutes;
-    const isAmPm = timeString.toUpperCase().includes("AM") || timeString.toUpperCase().includes("PM");
-
-    if (!isAmPm) {
-      const parts = timeString.split(":");
-      if (parts.length !== 2) return null;
-      hours = parseInt(parts[0], 10);
-      minutes = parseInt(parts[1], 10);
-    } else {
-      const match = timeString.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-      if (!match) return null;
-      hours = parseInt(match[1], 10);
-      minutes = parseInt(match[2], 10);
-      const modifier = match[3].toUpperCase();
-      if (modifier === "PM" && hours !== 12) hours += 12;
-      if (modifier === "AM" && hours === 12) hours = 0;
-    }
-
-    const eventDateTime = new Date(dateString);
-    if (isNaN(eventDateTime.getTime())) return null;
-    eventDateTime.setHours(hours, minutes, 0, 0);
-    return eventDateTime;
-  } catch (e) {
-    return null;
-  }
+  const date = dateString ? parseLocalDay(dateString) : new Date();
+  const time = timeInputValue(timeString);
+  if (!date || !time) return null;
+  const [hours, minutes] = time.split(":").map(Number);
+  date.setHours(hours, minutes, 0, 0);
+  return date;
 };
 
 /**
@@ -250,7 +228,7 @@ export function EventFormPage() {
 
     setEventData((prevData) => ({
       ...prevData,
-      date: selectedDate.toISOString().split("T")[0],
+      date: localDayString(selectedDate),
     }));
 
     setTimeout(() => {
@@ -294,55 +272,11 @@ export function EventFormPage() {
     setEventData({ ...eventData, [field]: value });
   };
 
-  const convertToDateTime = (dateString, timeString) => {
-    if (!dateString || !timeString) return null;
-
-    let hours, minutes;
-
-    // WEB FORMAT → HH:MM
-    if (!timeString.toUpperCase().includes("AM") && !timeString.toUpperCase().includes("PM")) {
-      const parts = timeString.split(":");
-
-      if (parts.length !== 2) {
-        console.warn("Invalid time format:", timeString);
-        return null;
-      }
-
-      hours = parseInt(parts[0], 10);
-      minutes = parseInt(parts[1], 10);
-    }
-
-    // MOBILE FORMAT → HH:MM AM/PM
-    else {
-      const match = timeString.match(/^(\d{1,2}):(\d{2})\s?(AM|PM)$/i);
-
-      if (!match) {
-        console.warn("Invalid time format:", timeString);
-        return null;
-      }
-
-      let [, h, m, modifier] = match;
-
-      hours = parseInt(h, 10);
-      minutes = parseInt(m, 10);
-
-      if (modifier.toUpperCase() === "PM" && hours !== 12) hours += 12;
-      if (modifier.toUpperCase() === "AM" && hours === 12) hours = 0;
-    }
-
-    const eventDateTime = new Date(dateString);
-
-    if (isNaN(eventDateTime)) return null;
-
-    eventDateTime.setHours(hours, minutes, 0, 0);
-
-    return eventDateTime;
-  };
 
   // End time must be after start time. If a user picks an earlier (or equal) end
   // time, warn them and snap the end time to start + 15 minutes.
   const setValidatedEndTime = (formattedEndTime) => {
-    const base = eventData.date || new Date().toISOString().split("T")[0];
+    const base = eventData.date || localDayString(new Date());
     const startDt = convertToDateTime(base, eventData.startTime);
     const endDt = convertToDateTime(base, formattedEndTime);
 
@@ -365,7 +299,6 @@ export function EventFormPage() {
     const { title, description, date, startTime, endTime, location } =
       eventData;
 
-    console.log("DATA", title, description, date, startTime, endTime, location);
 
     if (!title) {
       showAlert(i18n.t("error"), i18n.t("titleRequired"), [{ text: i18n.t("ok") }]);
@@ -407,7 +340,7 @@ export function EventFormPage() {
     const startDateTime = convertToDateTime(date, startTime);
     const endDateTime = convertToDateTime(date, endTime);
 
-    if (endDateTime <= startDateTime) {
+    if (!startDateTime || !endDateTime || endDateTime <= startDateTime) {
       showAlert(i18n.t("error"), i18n.t("endTimeCheck"), [
         { text: i18n.t("ok") },
       ]);
@@ -468,11 +401,12 @@ export function EventFormPage() {
       />
 
       <TextInput
-        style={[styles.input, { height: 80 }]}
+        style={[styles.input, { minHeight: 80 }]}
         multiline={true}
         numberOfLines={3}
         textAlignVertical="top"
         placeholder={i18n.t("description")}
+        maxLength={255}
         value={eventData.description}
         onChangeText={(text) => handleInputChange("description", text)}
       />
@@ -487,7 +421,7 @@ export function EventFormPage() {
             style={styles.inputRow}
             onPress={() => dateInputRef.current?.showPicker?.() || dateInputRef.current?.click()}
           >
-            <Text>{eventData.date || i18n.t("selectDate")}</Text>
+            <Text style={{ flexShrink: 1 }}>{eventData.date || i18n.t("selectDate")}</Text>
             <Ionicons name="calendar-outline" size={24} color="gray" />
           </TouchableOpacity>
 
@@ -507,13 +441,13 @@ export function EventFormPage() {
             style={styles.inputRow}
             onPress={() => setShowDatePicker(true)}
           >
-            <Text>{eventData.date || i18n.t("selectDate")}</Text>
+            <Text style={{ flexShrink: 1 }}>{eventData.date || i18n.t("selectDate")}</Text>
             <Ionicons name="calendar-outline" size={24} color="gray" />
           </TouchableOpacity>
 
           {showDatePicker && (
             <DateTimePicker
-              value={eventData.date ? new Date(eventData.date) : new Date()}
+              value={parseLocalDay(eventData.date) || new Date()}
               mode="date"
               display="default"
               onChange={handleDateChange}
@@ -522,10 +456,11 @@ export function EventFormPage() {
         </>
       )}
      
-      {/* --- START TIME --- */}
+      <Text style={styles.fieldLabel}>{i18n.t("eventStartTime")}</Text>
       {Platform.OS === "web" ? (
         <input
           type="time"
+          value={timeInputValue(eventData.startTime)}
           style={{
             padding: 12,
             borderRadius: 8,
@@ -546,16 +481,14 @@ export function EventFormPage() {
             style={styles.inputRow}
             onPress={() => setShowStartTimePicker(true)}
           >
-            <Text>{eventData.startTime || i18n.t("selectStartTime")}</Text>
+            <Text style={{ flexShrink: 1 }}>{eventData.startTime || i18n.t("selectStartTime")}</Text>
             <Ionicons name="time-outline" size={24} color="gray" />
           </TouchableOpacity>
 
           {showStartTimePicker && (
             <DateTimePicker
               value={
-                eventData.startTime
-                  ? convertToDateTime(eventData.date, eventData.startTime)
-                  : new Date()
+                convertToDateTime(eventData.date, eventData.startTime) || new Date()
               }
               mode="time"
               is24Hour={false}
@@ -565,10 +498,11 @@ export function EventFormPage() {
           )}
         </>
       )}
-      {/* --- END TIME --- */}
+      <Text style={styles.fieldLabel}>{i18n.t("eventEndTime")}</Text>
       {Platform.OS === "web" ? (
         <input
           type="time"
+          value={timeInputValue(eventData.endTime)}
           style={{
             padding: 12,
             borderRadius: 8,
@@ -584,16 +518,14 @@ export function EventFormPage() {
             style={styles.inputRow}
             onPress={() => setShowEndTimePicker(true)}
           >
-            <Text>{eventData.endTime || i18n.t("selectEndTime")}</Text>
+            <Text style={{ flexShrink: 1 }}>{eventData.endTime || i18n.t("selectEndTime")}</Text>
             <Ionicons name="time-outline" size={24} color="gray" />
           </TouchableOpacity>
 
           {showEndTimePicker && (
             <DateTimePicker
               value={
-                eventData.endTime
-                  ? convertToDateTime(eventData.date, eventData.endTime)
-                  : new Date()
+                convertToDateTime(eventData.date, eventData.endTime) || new Date()
               }
               mode="time"
               is24Hour={false}
@@ -674,6 +606,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderRadius: 5,
   },
+  fieldLabel: { color: colors.ink, fontWeight: "600", marginBottom: 6 },
   inputRow: {
     flexDirection: "row",
     justifyContent: "space-between",

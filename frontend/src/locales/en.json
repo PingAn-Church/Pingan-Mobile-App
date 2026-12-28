@@ -1,4 +1,6 @@
 {
+  "eventStartTime": "Start time",
+  "eventEndTime": "End time",
   "promoteGroupMember": "Make admin",
   "demoteGroupAdmin": "Remove admin role",
   "removeGroupMember": "Remove from group",

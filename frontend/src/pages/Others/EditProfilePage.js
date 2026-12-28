@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import * as ImagePicker from "expo-image-picker";
+import { localDayString, parseLocalDay } from "../../utils/calendarDate";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useNavigation } from "@react-navigation/native";
 import { getUserById, updateUserProfile } from "../../service/UserService";
@@ -32,19 +33,6 @@ import { showAlert } from "../../utils/showAlert";
 // as soon as a maximum is set, so older birthdays snapped back to 1970.
 const MIN_BIRTHDAY = new Date(1900, 0, 1);
 
-// Birthdays are stored as plain "YYYY-MM-DD". Read and write them in local time:
-// going through toISOString() turned an early-morning pick in UTC+8 into the
-// previous day, and new Date("YYYY-MM-DD") is UTC midnight, a day early west of UTC.
-const toBirthdayString = (date) => {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-};
-
-const birthdayToDate = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || "");
-  if (!match) return new Date();
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-};
 
 const EditProfile = () => {
   const navigation = useNavigation();
@@ -200,7 +188,7 @@ const EditProfile = () => {
     if (Platform.OS === "android") {
       setShowDatePicker(false);
       if (event?.type === "set" && selectedDate) {
-        setBirthday(toBirthdayString(selectedDate));
+        setBirthday(localDayString(selectedDate));
       }
       return;
     }
@@ -209,11 +197,11 @@ const EditProfile = () => {
     // value and keep the picker open so the user can adjust day/month/year freely;
     // they confirm with the Done button below.
     if (selectedDate) {
-      setBirthday(toBirthdayString(selectedDate));
+      setBirthday(localDayString(selectedDate));
     }
   };
 
-  const pickerValue = birthdayToDate(birthday);
+  const pickerValue = parseLocalDay(birthday) || new Date();
 
   return (
     <KeyboardAwareScrollView

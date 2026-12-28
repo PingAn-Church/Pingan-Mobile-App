@@ -1,4 +1,6 @@
 {
+  "eventStartTime": "开始时间",
+  "eventEndTime": "结束时间",
   "promoteGroupMember": "设为群管理员",
   "demoteGroupAdmin": "撤销群管理员",
   "removeGroupMember": "移出群聊",
