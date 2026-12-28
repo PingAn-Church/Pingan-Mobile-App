@@ -80,6 +80,19 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
             + "WHERE r.conversationId = :conversationId AND r.userId = :userId), 0)")
     long countUnread(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
 
+    String UNREAD = " FROM Message m WHERE m.conversation.id = :chat AND m.sender.id <> :viewer "
+            + "AND m.id > COALESCE((SELECT r.lastReadMessageId FROM ConversationReadState r "
+            + "WHERE r.conversationId = :chat AND r.userId = :viewer), 0)";
+
+    @Query("SELECT min(m.id)" + UNREAD)
+    Long firstUnread(@Param("chat") Long chat, @Param("viewer") Long viewer);
+
+    @Query("SELECT m.id" + UNREAD + " AND m.recalledAt IS NULL AND coalesce(m.reported,false) = false "
+            + "AND (m.mentionsEveryone = true OR :viewer MEMBER OF m.mentionedUserIds) ORDER BY m.id")
+    List<Long> unreadMentions(@Param("chat") Long chat, @Param("viewer") Long viewer, Pageable limit);
+
+    boolean existsByIdAndConversationId(Long id, Long conversationId);
+
     /**
      * {@link #countUnread} for a whole chat list in one query instead of one per
      * conversation. Rows come back as [conversationId, count]; a conversation with

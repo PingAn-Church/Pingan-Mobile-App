@@ -37,6 +37,19 @@ public class ChatBrowseService {
         return Map.of("messages", chat.historyRows(rows, userId), "hasMore", hits.size() > PAGE);
     }
 
+    public record Unread(Long first, List<Long> mentions, long count) {}
+
+    public Unread unread(Long chatId, String type, Long viewer) {
+        chat.requireMember(chatId, type, viewer);
+        return new Unread(messages.firstUnread(chatId, viewer),
+                messages.unreadMentions(chatId, viewer, PageRequest.of(0, 100)), messages.countUnread(chatId, viewer));
+    }
+
+    @Transactional
+    public long markThrough(Long chatId, String type, Long viewer, Long through) {
+        return chat.markThrough(viewer, chatId, type, through);
+    }
+
     // A separate window keeps the live tail and its paging cursor contiguous.
     public List<MessageDto> context(Long chatId, String type, Long userId, Long anchor) {
         chat.requireMember(chatId, type, userId);

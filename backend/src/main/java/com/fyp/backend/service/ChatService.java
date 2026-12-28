@@ -839,13 +839,21 @@ public class ChatService {
      */
     @Transactional
     public long markConversationRead(Long userId, Long conversationId, String conversationType) {
-        Conversation conversation = getConversationByTypeAndId(conversationId, conversationType);
-        checkUserIsParticipant(conversation, userId);
+        return markThrough(userId, conversationId, conversationType, null);
+    }
 
-        Long watermark = conversationReadStateService.markRead(conversationId, userId);
+    @Transactional
+    public long markThrough(Long userId, Long conversationId, String conversationType, Long through) {
+        Conversation conversation = requireMember(conversationId, conversationType, userId);
+        if (through != null && !messageRepository.existsByIdAndConversationId(through, conversationId)) {
+            throw new IllegalArgumentException("Invalid read position");
+        }
+        Long watermark = through == null ? conversationReadStateService.markRead(conversationId, userId)
+                : conversationReadStateService.advanceTo(conversationId, userId, through);
 
         if (conversation instanceof PrivateConversation) {
-            messageDeliveryStatusRepository.markConversationRead(conversationId, userId);
+            if (through == null) messageDeliveryStatusRepository.markConversationRead(conversationId, userId);
+            else messageDeliveryStatusRepository.markThrough(conversationId, userId, through);
         } else if (watermark != null) {
             // The group hears that this person has read up to here, so the
             // "read by n" under a sender's bubble moves while they watch. One

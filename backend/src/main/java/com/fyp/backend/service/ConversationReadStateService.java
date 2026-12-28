@@ -38,6 +38,11 @@ public class ConversationReadStateService {
     public Long markRead(Long conversationId, Long userId) {
         if (conversationId == null || userId == null) return null;
         Long newest = messageRepository.findNewestMessageId(conversationId);
+        return advanceTo(conversationId, userId, newest);
+    }
+
+    @Transactional
+    public Long advanceTo(Long conversationId, Long userId, Long newest) {
         if (newest == null) return null;
         Long current = readStateRepository.findByConversationIdAndUserId(conversationId, userId)
                 .map(ConversationReadState::getLastReadMessageId)

@@ -40,6 +40,18 @@ public class ChatBrowseController {
         return browse.search(conversationId, conversationType, viewer(auth), q, sender, kind, start, end, before);
     }
 
+    @GetMapping("/unread")
+    public ChatBrowseService.Unread unread(@RequestHeader("Authorization") String auth,
+            @RequestParam Long conversationId, @RequestParam String conversationType) {
+        return browse.unread(conversationId, conversationType, viewer(auth));
+    }
+
+    @PostMapping("/read-through")
+    public long readThrough(@RequestHeader("Authorization") String auth, @RequestParam Long conversationId,
+            @RequestParam String conversationType, @RequestParam Long through) {
+        return browse.markThrough(conversationId, conversationType, viewer(auth), through);
+    }
+
     @GetMapping("/context")
     public List<MessageDto> context(@RequestHeader("Authorization") String auth, @RequestParam Long conversationId,
             @RequestParam String conversationType, @RequestParam Long anchor) {

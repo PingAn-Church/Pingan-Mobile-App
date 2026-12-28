@@ -182,10 +182,15 @@ class MessageRepositoryTest {
         assertEquals(List.of(prayerGroup.getId()),
                 messageRepository.findConversationIdsWithUnreadMention(me.getId()));
 
+        assertEquals(callsMeOut.getId(), messageRepository.firstUnread(prayerGroup.getId(), me.getId()));
+        assertEquals(List.of(callsMeOut.getId()), messageRepository.unreadMentions(
+                prayerGroup.getId(), me.getId(), PageRequest.of(0, 10)));
         // Reading past it clears the marker; the mention is no longer waiting.
         markReadUpTo(callsMeOut, me);
         em.flush();
         assertTrue(messageRepository.findConversationIdsWithUnreadMention(me.getId()).isEmpty());
+        assertEquals(null, messageRepository.firstUnread(prayerGroup.getId(), me.getId()));
+        assertTrue(messageRepository.unreadMentions(prayerGroup.getId(), me.getId(), PageRequest.of(0, 10)).isEmpty());
     }
 
     @Test
