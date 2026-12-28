@@ -197,12 +197,13 @@ public class PushNotificationService {
      * The quiz id rides on the existing conversationId field, tagged with the
      * "quiz-graded" type so the app routes it to results rather than chat.
      */
-    public void notifyQuizGraded(Long userId, Long quizId, String titleKey, String bodyKey, Object... bodyArgs) {
+    public void notifyQuizGraded(Long userId, Long quizId, Long attemptId,
+            String titleKey, String bodyKey, Object... bodyArgs) {
         if (userId == null) return;
         try {
-            sendPushNotification(List.of(userId),
+            fanOut(List.of(userId),
                     pushMessages.text(bodyKey, bodyArgs), pushMessages.text(titleKey),
-                    quizId, "quiz-graded");
+                    quizId, "quiz-graded", Map.of("attemptId", attemptId.toString()));
         } catch (Exception ignored) {
             // best-effort notification; never disrupt the originating action
         }

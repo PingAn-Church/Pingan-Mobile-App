@@ -33,7 +33,11 @@ export function notificationRoute(data, user) {
       return { name: "MyApplications", params: { applicationId: id(data.applicationId) } };
     case "quiz-graded":
       // Older senders put the quiz id in conversationId.
-      return conversationId ? { name: "QuizResults", params: { quizId: conversationId } } : null;
+      if (!conversationId) return null;
+      return {
+        name: "QuizResults",
+        params: { quizId: conversationId, attemptId: id(data.attemptId) },
+      };
     case "learning": {
       const target = id(data.targetId);
       switch (data.learningEvent) {

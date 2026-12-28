@@ -154,6 +154,17 @@ class PushNotificationEncodingTest {
     }
 
     @Test
+    void quizPushPreservesTheSpecificSubmissionAlongsideTheLegacyQuizId() throws Exception {
+        HttpEntity<?> entity = capturePush(() -> pushNotificationService.notifyQuizGraded(
+                RECIPIENT, 18L, 91L, "push.learning.quizPassed.title", "push.learning.quizPassed.body",
+                "90", "Prayer 101"));
+        JsonNode data = parse(entity).path("data");
+        assertEquals("quiz-graded", data.path("conversationType").asText());
+        assertEquals("18", data.path("conversationId").asText());
+        assertEquals("91", data.path("attemptId").asText());
+    }
+
+    @Test
     void learningPushOmitsTheAbsentConversationId() throws Exception {
         HttpEntity<?> entity = capturePush(() -> pushNotificationService.notifyLearningEvent(
                 RECIPIENT, "quizPassed", 18L,

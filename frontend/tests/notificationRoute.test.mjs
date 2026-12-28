@@ -40,9 +40,14 @@ test("learning taps select the corresponding learner or instructor view", () => 
   }
 });
 
+test("a later retake does not change which result a grading tap opens", () => {
+  assert.deepEqual(route("quiz-graded", { conversationId: 8, attemptId: "15" }),
+    { name: "QuizResults", params: { quizId: "8", attemptId: "15" } });
+});
+
 test("old payloads retain their original destinations", () => {
   assert.deepEqual(notificationRoute({ conversationType: "quiz-graded", conversationId: 8 }, user),
-    { name: "QuizResults", params: { quizId: "8" } });
+    { name: "QuizResults", params: { quizId: "8", attemptId: undefined } });
   assert.equal(route("learning").name, "MyCourses");
   assert.equal(route("new-member").params.pendingOnly, true);
   assert.equal(route("application-update").name, "MyApplications");

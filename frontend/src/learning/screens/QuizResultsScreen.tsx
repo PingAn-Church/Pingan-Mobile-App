@@ -51,7 +51,7 @@ export default function QuizResultsScreen() {
   const [detail, setDetail] = useState<QuizDetail | null>(null);
 
   useEffect(() => {
-    navigation.setOptions({ title: route.params?.title || i18n.t("quizResults") });
+    navigation.setOptions({ headerTitle: route.params?.title || i18n.t("quizResults") });
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -62,16 +62,24 @@ export default function QuizResultsScreen() {
       // Detail gives us the title, pass mark and remaining attempts (for retake);
       // results gives the graded breakdown. Detail failure shouldn't block results.
       const [r, d] = await Promise.all([
-        getQuizResults(quizId),
+        getQuizResults(quizId, route.params?.attemptId),
         getQuizDetail(quizId).catch(() => null),
       ]);
       setResults(r);
       setDetail(d);
-      if (d?.title) navigation.setOptions({ title: d.title });
+      if (d?.title) navigation.setOptions({ headerTitle: d.title });
     } catch (e: any) {
       notify(i18n.t("error"), e?.message || i18n.t("resultsLoadFailed"));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const backToCourse = () => {
+    if (route.params?.notificationKey && detail?.courseId) {
+      navigation.replace("LearningCourseDetail", { courseId: detail.courseId });
+    } else {
+      navigation.goBack();
     }
   };
 
@@ -110,7 +118,7 @@ export default function QuizResultsScreen() {
         <TouchableOpacity style={styles.primaryBtn} onPress={goAttempt}>
           <Text style={styles.primaryBtnText}>{i18n.t("takeQuiz")}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.ghostBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.ghostBtn} onPress={backToCourse}>
           <Text style={styles.ghostBtnText}>{i18n.t("backToCourse")}</Text>
         </TouchableOpacity>
       </View>
@@ -215,7 +223,7 @@ export default function QuizResultsScreen() {
           <Text style={styles.primaryBtnText}>{i18n.t("retakeQuiz")}</Text>
         </TouchableOpacity>
       )}
-      <TouchableOpacity style={styles.ghostBtn} onPress={() => navigation.goBack()}>
+      <TouchableOpacity style={styles.ghostBtn} onPress={backToCourse}>
         <Text style={styles.ghostBtnText}>{i18n.t("backToCourse")}</Text>
       </TouchableOpacity>
     </ScrollView>

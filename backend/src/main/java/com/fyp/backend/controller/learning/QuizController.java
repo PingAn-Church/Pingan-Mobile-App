@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fyp.backend.exception.ApiException;
@@ -50,7 +51,7 @@ public class QuizController {
 
     @GetMapping("/getQuizResults/{quizId}")
     public Map<String, Object> getQuizResults(@RequestHeader("Authorization") String auth,
-            @PathVariable Long quizId) {
-        return quizService.getQuizResults(quizId, currentUserId(auth));
+            @PathVariable Long quizId, @RequestParam(required = false) Long attemptId) {
+        return quizService.getQuizResults(quizId, currentUserId(auth), attemptId);
     }
 }

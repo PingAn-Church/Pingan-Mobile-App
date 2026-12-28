@@ -100,6 +100,21 @@ class QuizServiceTest {
     }
 
     @Test
+    void aNotifiedAttemptMustBelongToBothTheCallerAndTheQuiz() {
+        QuizAttempt earlier = new QuizAttempt();
+        earlier.setAttemptNumber(1);
+        QuizAttempt latest = new QuizAttempt();
+        latest.setAttemptNumber(2);
+        when(attemptRepository.findByIdAndUserIdAndQuizId(71L, USER, QUIZ)).thenReturn(Optional.of(earlier));
+        when(attemptRepository.findFirstByUserIdAndQuizIdOrderByAttemptNumberDesc(USER, QUIZ))
+                .thenReturn(Optional.of(latest));
+        assertEquals(1, dataOf(quizService.getQuizResults(QUIZ, USER, 71L)).get("attemptNumber"));
+        assertEquals(2, dataOf(quizService.getQuizResults(QUIZ, USER, null)).get("attemptNumber"));
+        assertThrows(ApiException.class, () -> quizService.getQuizResults(QUIZ, 99L, 71L));
+        assertThrows(ApiException.class, () -> quizService.getQuizResults(99L, USER, 71L));
+    }
+
+    @Test
     void gradesEveryAutoQuestionTypeCorrectly() {
         when(questionRepository.findByQuizIdOrderByOrderIndexAsc(QUIZ)).thenReturn(List.of(
                 question(1, "multiple-choice", "Paris"),

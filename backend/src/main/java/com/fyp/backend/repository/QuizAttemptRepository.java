@@ -1,6 +1,7 @@
 package com.fyp.backend.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,7 +14,9 @@ import com.fyp.backend.model.QuizAttempt;
 
 @Repository
 public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> {
-    List<QuizAttempt> findByUserIdAndQuizIdOrderByAttemptNumberDesc(Long userId, Long quizId);
+    Optional<QuizAttempt> findFirstByUserIdAndQuizIdOrderByAttemptNumberDesc(Long userId, Long quizId);
+
+    Optional<QuizAttempt> findByIdAndUserIdAndQuizId(Long id, Long userId, Long quizId);
 
     long countByUserIdAndQuizId(Long userId, Long quizId);
 
