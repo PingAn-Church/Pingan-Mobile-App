@@ -1,4 +1,10 @@
 {
+  "promoteGroupMember": "设为群管理员",
+  "demoteGroupAdmin": "撤销群管理员",
+  "removeGroupMember": "移出群聊",
+  "confirmGroupPromotion": "将%{name}设为群管理员？",
+  "confirmGroupDemotion": "撤销%{name}的管理员权限？对方仍会留在群聊中。",
+  "confirmGroupRemoval": "确定将%{name}移出群聊？",
   "newRegistrations": "新注册",
   "viewPendingMembers": "查看所有待审核用户",
   "searchAdminCourses": "搜索课程",

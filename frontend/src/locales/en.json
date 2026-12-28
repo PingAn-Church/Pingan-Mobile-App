@@ -1,4 +1,10 @@
 {
+  "promoteGroupMember": "Make admin",
+  "demoteGroupAdmin": "Remove admin role",
+  "removeGroupMember": "Remove from group",
+  "confirmGroupPromotion": "Make %{name} an admin of this group?",
+  "confirmGroupDemotion": "Remove %{name}’s admin role? They will remain in the group.",
+  "confirmGroupRemoval": "Remove %{name} from this group?",
   "newRegistrations": "New registrations",
   "viewPendingMembers": "View all pending members",
   "searchAdminCourses": "Search courses",
