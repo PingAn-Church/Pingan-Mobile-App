@@ -2642,7 +2642,7 @@ export default function ChatPage({ route }) {
               onPress={openHeaderMenu}
               style={styles.headerMenuButton}
               accessibilityRole="button"
-              accessibilityLabel={i18n.t(muted ? "unmuteNotifications" : "muteNotifications")}
+              accessibilityLabel={i18n.t("chatMoreActions")}
             >
               <Ionicons
                 name={muted ? "notifications-off-outline" : "ellipsis-vertical"}
@@ -3863,6 +3863,7 @@ export default function ChatPage({ route }) {
               <View style={styles.webDetailsSidebarBody}>
                 {conversationType === "group" ? (
                   <DetailedGroupChatPage
+                    onJump={id => { closeDetailsPanel(); scrollToMessage(id); }}
                     key={`web-group-${conversationId}`}
                     route={{
                       params: {

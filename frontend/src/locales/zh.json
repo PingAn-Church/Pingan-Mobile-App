@@ -1,4 +1,9 @@
 {
+  "chatShared": "共享资源",
+  "chatGroupSettings": "群设置",
+  "chatPeople": "群成员",
+  "chatFindLoaded": "在已加载成员中查找",
+  "chatMoreMembers": "加载更多成员",
   "chatVoicePreview": "点播放可试听",
   "chatNeedMic": "请允许麦克风权限以录制语音。",
   "chatRecordError": "录音或播放失败，请重试。",

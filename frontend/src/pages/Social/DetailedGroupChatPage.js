@@ -1,3 +1,5 @@
+import ChatExplorer, { resources } from "../../components/Chat/ChatExplorer";
+import { Ionicons } from "@expo/vector-icons";
 import { showAlert } from "../../utils/showAlert";
 import React, { useCallback, useEffect, useState, useContext } from "react";
 import {
@@ -27,6 +29,7 @@ import {
 } from "../../service/ChatService";
 import {
   getPresignedUploadUrl,
+  getConversationDownloadUrl,
   uploadFileToOSS,
   deleteOwnUpload,
 } from "../../service/OSSService";
@@ -42,7 +45,7 @@ import { groupDisplayName } from "../../utils/conversationDisplay";
 import { LanguageContext } from "../../context/LanguageContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const DetailedGroupChatPage = ({ route }) => {
+const DetailedGroupChatPage = ({ route, onJump }) => {
   const { conversationId } = route.params; // We're still using conversationId passed via route
   const { conversations, setConversations } = useContext(ChatContext); // Access conversations from ChatContext
   const { language } = useContext(LanguageContext);
@@ -53,6 +56,11 @@ const DetailedGroupChatPage = ({ route }) => {
   const [participants, setParticipants] = useState([]);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const [kind, setKind] = useState(null);
+  const [tools, showTools] = useState(false);
+  const [adminsOnly, filterAdmins] = useState(false);
+  const [memberName, filterMembers] = useState("");
+  const resolveUri = useCallback(key => getConversationDownloadUrl(key.split("/").pop(), conversationId).catch(() => null), [conversationId]);
 
   useEffect(() => {
     navigation.setOptions({
@@ -460,7 +468,32 @@ const DetailedGroupChatPage = ({ route }) => {
         )}
       </View>
 
+      <View style={styles.resourceCard}>
+        <View style={styles.section}>
+          <Text style={styles.heading}>{i18n.t("chatShared")}</Text>
+          <TouchableOpacity style={styles.quick} onPress={() => setKind("all")}>
+            <Ionicons name="search-outline" size={18} color="#165BB7" />
+            <Text style={styles.actionText}>{i18n.t("chatHistorySearch")}</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.grid}>
+          {resources.map(([id, icon]) => (
+            <TouchableOpacity key={id} style={styles.tile} onPress={() => setKind(id)}>
+              <Ionicons name={icon} size={22} color="#185BA7" />
+              <Text style={styles.tileText}>{i18n.t("chatKind_" + id)}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
       {canRenameAppGroup && (
+        <TouchableOpacity onPress={() => showTools(!tools)} accessibilityState={{ expanded: tools }}
+          style={[styles.section, styles.resourceCard]}>
+          <Text style={styles.heading}>{i18n.t("chatGroupSettings")}</Text>
+          <Ionicons name={tools ? "chevron-up" : "chevron-down"} size={20} />
+        </TouchableOpacity>
+      )}
+      {canRenameAppGroup && tools && (
         <View style={styles.renameCard}>
           <Text style={styles.renameHeading}>{i18n.t("renameAppGroup")}</Text>
           <TextInput
@@ -487,7 +520,7 @@ const DetailedGroupChatPage = ({ route }) => {
         </View>
       )}
 
-      {canRenameAppGroup && (
+      {canRenameAppGroup && tools && (
         <View style={styles.renameCard}>
           <View style={styles.assistantSwitchRow}>
             <View style={styles.assistantSwitchText}>
@@ -512,6 +545,15 @@ const DetailedGroupChatPage = ({ route }) => {
           <Text style={styles.addParticipantText}>{i18n.t("addParticipants")}</Text>
         </TouchableOpacity>
       )}
+      <View style={styles.section}>
+        <Text style={styles.heading}>{i18n.t("chatPeople")}</Text>
+        <TouchableOpacity style={styles.quick} accessibilityState={{ selected: adminsOnly }} onPress={() => filterAdmins(!adminsOnly)}>
+          <Ionicons name={adminsOnly ? "checkmark-circle" : "filter-outline"} size={18} color="#165BB7" />
+          <Text style={styles.actionText}>{i18n.t("admin")}</Text>
+        </TouchableOpacity>
+      </View>
+      <TextInput style={[styles.renameInput, { backgroundColor: "white" }]} value={memberName} onChangeText={filterMembers}
+        placeholder={i18n.t(isAppGroup ? "chatFindLoaded" : "searchUsers")} clearButtonMode="while-editing" />
     </>
   );
 
@@ -521,7 +563,11 @@ const DetailedGroupChatPage = ({ route }) => {
         contentContainerStyle={{ padding: 16, paddingBottom: 24 + insets.bottom }}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}
-        data={participants}
+        data={participants.filter(person =>
+          (!adminsOnly || conversation.adminIds?.includes(person.id)) &&
+          (formatName(person.firstName, person.lastName) || person.fallbackName || "").toLowerCase()
+            .includes(memberName.trim().toLowerCase())
+        )}
         keyExtractor={(item) => item.id.toString()}
         renderItem={({ item }) => {
           const name = formatName(item.firstName, item.lastName) || item.fallbackName;
@@ -530,7 +576,8 @@ const DetailedGroupChatPage = ({ route }) => {
           const canManage = isAdmin && !isAppGroup && !self;
           return (
             <View style={styles.participantCard}>
-              <View style={styles.identity}>
+              <TouchableOpacity style={styles.identity} disabled={item.id === conversation.assistantId}
+                onPress={() => navigation.navigate("UserProfile", { userId: item.id })}>
                 <CachedImage
                   uri={item.profileImage}
                   type="profile"
@@ -541,7 +588,7 @@ const DetailedGroupChatPage = ({ route }) => {
                   <Text style={styles.name}>{name}{self && i18n.t("you")}</Text>
                   {admin && <Text style={styles.adminBadge}>{i18n.t("admin")}</Text>}
                 </View>
-              </View>
+              </TouchableOpacity>
               {canManage && (
                 <View style={styles.actions}>
                   {item.id !== conversation.assistantId && (
@@ -585,6 +632,10 @@ const DetailedGroupChatPage = ({ route }) => {
         ListFooterComponent={
           loadingMembers ? (
             <ActivityIndicator style={{ marginVertical: 14 }} color="#007aff" />
+          ) : isAppGroup && hasMoreMembers ? (
+            <TouchableOpacity style={styles.addParticipantButton} onPress={() => loadMembers(memberPage + 1)}>
+              <Text style={styles.actionText}>{i18n.t("chatMoreMembers")}</Text>
+            </TouchableOpacity>
           ) : !isAppGroup ? (
             <View style={styles.footer}>
               <TouchableOpacity style={styles.action} disabled={busy} onPress={handleLeaveGroup}>
@@ -620,14 +671,24 @@ const DetailedGroupChatPage = ({ route }) => {
             : null
         }
       />
+      {kind && <ChatExplorer conversationId={conversationId} conversationType="group" language={language}
+        initialKind={kind} resolveUri={resolveUri} onClose={() => setKind(null)}
+        onJump={onJump || (messageId => navigation.push("Chat", { conversationId, messageId }))} />}
     </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
+  container: { flex: 1, backgroundColor: "#F2F5FA" },
+  resourceCard: { backgroundColor: "white", borderRadius: 20, padding: 14, marginBottom: 14 },
+  section: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", paddingVertical: 10, gap: 8 },
+  heading: { fontSize: 17, color: "#1B304A", fontWeight: "700" },
+  quick: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 36 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tile: { minWidth: "30%", flexGrow: 1, flexBasis: "30%", borderRadius: 14, backgroundColor: "#EEF5FF", alignItems: "center", gap: 7, paddingVertical: 14, paddingHorizontal: 3 },
+  tileText: { color: "#193D63", fontWeight: "600", fontSize: 13, textAlign: "center" },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  headerContainer: { alignItems: "center", marginBottom: 20 },
+  headerContainer: { alignItems: "center", marginBottom: 14, padding: 20, backgroundColor: "#DFEBFB", borderRadius: 24 },
   chatIcon: { width: 76, height: 76, borderRadius: 38, marginBottom: 10 },
   groupName: {
     fontSize: 22,
@@ -686,7 +747,7 @@ const styles = StyleSheet.create({
   },
   renameButtonDisabled: { opacity: 0.6 },
   renameButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  participantCard: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#e5e7eb" },
+  participantCard: { padding: 14, borderRadius: 16, marginBottom: 8, backgroundColor: "white" },
   identity: { flexDirection: "row", alignItems: "center", gap: 12 },
   profileImage: { width: 44, height: 44, borderRadius: 22 },
   textContainer: { flex: 1, gap: 4 },

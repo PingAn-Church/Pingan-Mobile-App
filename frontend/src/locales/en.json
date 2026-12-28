@@ -1,4 +1,9 @@
 {
+  "chatShared": "Shared resources",
+  "chatGroupSettings": "Group settings",
+  "chatPeople": "Members",
+  "chatFindLoaded": "Search loaded members",
+  "chatMoreMembers": "Load more members",
   "chatVoicePreview": "Tap play to preview",
   "chatNeedMic": "Allow microphone access to record a voice message.",
   "chatRecordError": "Unable to record or play audio. Try again.",
