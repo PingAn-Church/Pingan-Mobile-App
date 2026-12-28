@@ -40,6 +40,17 @@ public class ChatBrowseController {
         return browse.search(conversationId, conversationType, viewer(auth), q, sender, kind, start, end, before);
     }
 
+    @GetMapping("/groups/{id}/labels")
+    public Map<Long, String> labels(@RequestHeader("Authorization") String auth, @PathVariable Long id) {
+        return browse.labels(id, viewer(auth));
+    }
+
+    @PutMapping("/groups/{id}/labels/{member}")
+    public Map<Long, String> label(@RequestHeader("Authorization") String auth, @PathVariable Long id,
+            @PathVariable Long member, @RequestBody Map<String, String> body) {
+        return browse.setLabel(id, viewer(auth), member, body.get("label"));
+    }
+
     @GetMapping("/unread")
     public ChatBrowseService.Unread unread(@RequestHeader("Authorization") String auth,
             @RequestParam Long conversationId, @RequestParam String conversationType) {

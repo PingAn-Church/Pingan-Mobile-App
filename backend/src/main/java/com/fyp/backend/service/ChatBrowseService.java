@@ -2,6 +2,7 @@ package com.fyp.backend.service;
 
 import com.fyp.backend.dto.MessageDto;
 import com.fyp.backend.model.Message;
+import com.fyp.backend.model.GroupConversation;
 import com.fyp.backend.repository.MessageRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -35,6 +36,27 @@ public class ChatBrowseService {
                 before, PageRequest.of(0, PAGE + 1));
         var rows = hits.subList(0, Math.min(PAGE, hits.size()));
         return Map.of("messages", chat.historyRows(rows, userId), "hasMore", hits.size() > PAGE);
+    }
+
+    public Map<Long, String> labels(Long chatId, Long viewer) {
+        var group = (GroupConversation) chat.requireMember(chatId, "group", viewer);
+        return Map.copyOf(group.getMemberLabels());
+    }
+
+    @Transactional
+    public Map<Long, String> setLabel(Long chatId, Long viewer, Long userId, String value) {
+        var group = (GroupConversation) chat.requireMember(chatId, "group", viewer);
+        if (group.getAdmins().stream().noneMatch(u -> u.getId().equals(viewer))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String label = value == null ? "" : value.strip();
+        if (label.length() > 20 || label.chars().anyMatch(Character::isISOControl)
+                || group.getParticipants().stream().noneMatch(u -> !u.isBot() && u.getId().equals(userId))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        if (label.isEmpty()) group.getMemberLabels().remove(userId);
+        else group.getMemberLabels().put(userId, label);
+        return Map.copyOf(group.getMemberLabels());
     }
 
     public record Unread(Long first, List<Long> mentions, long count) {}
