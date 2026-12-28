@@ -89,7 +89,7 @@ import {
   deleteOwnConversationUpload,
 } from "../../service/OSSService";
 import { getStompClient } from "../../service/WebSocketService";
-import { searchUsers, getUserById, startGroupChat, startPrivateChat } from "../../service/UserService";
+import { searchUsers, startGroupChat, startPrivateChat } from "../../service/UserService";
 import useDebouncedValue from "../../hooks/useDebouncedValue";
 import { setActiveConversation, clearActiveConversation } from "../../utils/activeConversation";
 import VoiceRecorder from "../../components/Chat/VoiceRecorder";
@@ -375,7 +375,7 @@ export default function ChatPage({ route }) {
     imagePresignedUrlsRef.current = imagePresignedUrls;
   }, [imagePresignedUrls]);
   const [conversation, setConversation] = useState(null);
-  const [participants, setParticipants] = useState([]);
+
   const [conversationType, setConversationType] = useState("");
   const [isSendingText, setIsSendingText] = useState(false);
   // The panel behind the composer's "+" (photo, event share).
@@ -546,25 +546,18 @@ export default function ChatPage({ route }) {
     if (!conv.historyLoaded) {
       ensureHistoryLoaded(conv.conversationId, conv.conversationType);
     }
-
-    const fetchParticipantDetails = async () => {
-      try {
-        const userDetails = await Promise.all((conv.participants || []).map((id) => getUserById(id)));
-        setParticipants(
-          userDetails.map((u) => ({
-            id: u.id,
-            fullName: formatName(u.firstName, u.lastName),
-            email: u.email,
-            profileImage: u.profileImage,
-          }))
-        );
-      } catch (error) {
-        console.error(error);
-      }
-    };
-
-    fetchParticipantDetails();
   }, [conversations, conversationId]);
+
+  // The server already sends the roster alongside its names. A message or
+  // read update should never fetch every participant's profile again.
+  const participants = useMemo(() => (conversation?.participants || []).map((id, index) => {
+    const person = conversation.participantProfiles?.[index] || userDirectory[String(id)];
+    return {
+      id, profileImage: person?.profileImage || null,
+      fullName: formatName(person?.firstName, person?.lastName) ||
+        conversation.participantNames?.[index] || i18n.t("unknownUser"),
+    };
+  }), [conversation?.participants, conversation?.participantProfiles, conversation?.participantNames, userDirectory, language]);
 
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -1518,7 +1511,7 @@ export default function ChatPage({ route }) {
   };
 
   const handleSendOrUpdate = async () => {
-    if (windowRows) jumpToEnd();
+    if (windowRows && !editingMessage) jumpToEnd();
     if (messagingBlocked) return;
     if (!inputText.trim() || !currentUser?.id || !conversationId || !conversationType) return;
 
@@ -2658,7 +2651,7 @@ export default function ChatPage({ route }) {
               onPress={openHeaderMenu}
               style={styles.headerMenuButton}
               accessibilityRole="button"
-              accessibilityLabel={i18n.t("chatMoreActions")}
+              accessibilityLabel={i18n.t("chatOptions")}
             >
               <Ionicons
                 name={muted ? "notifications-off-outline" : "ellipsis-vertical"}

@@ -1,4 +1,5 @@
 {
+  "chatOptions": "聊天菜单",
   "chatToEvent": "从消息创建活动",
   "chatExtract": "AI 提取活动信息",
   "chatExtractConsent": "要将选中的原始消息发送给已配置的 AI 服务吗？发布前请核对活动信息并移除隐私内容。",

@@ -1,4 +1,5 @@
 {
+  "chatOptions": "Conversation menu",
   "chatToEvent": "Create event from message",
   "chatExtract": "Fill details with AI",
   "chatExtractConsent": "Send the original selected message to the configured AI service? Review the details and remove private information before publishing.",
