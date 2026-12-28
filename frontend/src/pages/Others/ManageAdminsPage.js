@@ -167,7 +167,10 @@ function PeopleDirectory({ navigation, route, mode }) {
       refreshing={active.some(({ list }) => list.isRefetching)}
       ListHeaderComponent={
         <View style={ui.toolbar}>
-          <Search value={search} onChange={setSearch} placeholder={i18n.t("memberSearch")} />
+          <Search value={search} onChange={(text) => {
+            setSearch(text);
+            setCollapsed({});
+          }} placeholder={i18n.t("memberSearch")} />
           {viewingMember ? (
             <Action label={i18n.t("viewPendingMembers")} icon="people-outline" onPress={() => {
               setSearch("");

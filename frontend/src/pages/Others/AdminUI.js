@@ -51,6 +51,8 @@ export function Action({ label, icon, onPress, tone = "normal", disabled = false
 }
 
 export function Filters({ options, value, onChange }) {
+  const { width, fontScale } = useWindowDimensions();
+  const paired = options.length === 4 && width < 560 * fontScale;
   return (
     <View style={ui.row}>
       {options.map(({ key, label, count }) => {
@@ -61,7 +63,7 @@ export function Filters({ options, value, onChange }) {
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(key)}
-            style={[ui.filter, active && ui.active]}
+            style={[ui.filter, paired && ui.pairedFilter, active && ui.active]}
           >
             <Text style={[ui.filterText, active && ui.white]}>{label}</Text>
             {count != null && <Text style={[ui.count, active && ui.white]}>{count}</Text>}
@@ -215,6 +217,7 @@ export const ui = StyleSheet.create({
   searchInput: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 16, minHeight: 48, paddingVertical: 9 },
   group: { backgroundColor: colors.paper, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14, paddingHorizontal: 3 },
   filter: { maxWidth: "100%", flexDirection: "row", alignItems: "center", minHeight: 40, gap: 7, borderRadius: 20, paddingHorizontal: 13, paddingVertical: 8, backgroundColor: "white", borderWidth: 1, borderColor: colors.line },
+  pairedFilter: { flexBasis: "46%", flexGrow: 1, justifyContent: "center", alignSelf: "stretch", paddingHorizontal: 8 },
   filterText: { fontSize: 14, color: colors.ink, fontWeight: "600", flexShrink: 1 },
   active: { backgroundColor: colors.ink, borderColor: colors.ink },
   white: { color: "white" },
