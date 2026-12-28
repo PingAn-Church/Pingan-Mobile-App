@@ -13,6 +13,7 @@ export default function useChatReading({ conversation, viewer, paused, setConver
   const [foreground, foregroundChanged] = useState(AppState.currentState !== "background");
   const [entry, setEntry] = useState(null);
   const [visible, setVisible] = useState(0);
+  const [receipt, setReceipt] = useState(0);
   const [visited, setVisited] = useState([]);
   const [firstVisited, visitFirst] = useState(false);
   const read = useRef(0);
@@ -37,6 +38,7 @@ export default function useChatReading({ conversation, viewer, paused, setConver
     setVisited([]);
     visitFirst(false);
     read.current = 0;
+    setReceipt(0);
     if (!conversationId || !conversationType || !viewer || !ready) return;
     const controller = new AbortController();
     const start = latest.current;
@@ -67,10 +69,13 @@ export default function useChatReading({ conversation, viewer, paused, setConver
           : await chatRequest("read-through", params, "post");
         if (!current || typeof count !== "number") return;
         read.current = through;
+        setReceipt(through);
         setConversations(prev => prev.map(c => {
           if (String(c.conversationId) !== String(conversationId)) return c;
           const incoming = (c.chatHistory || []).filter(m => Number(m.messageId) > through && String(m.senderId) !== String(viewer));
-          const remaining = Math.max(count, incoming.length);
+          // A reader can scroll backwards past an existing server watermark.
+          // Rows above this viewport may already have been read on another device.
+          const remaining = count;
           return { ...c, unreadCount: remaining, mentioned: remaining > 0 && (
             snapshot.mentions.some(id => Number(id) > through) || incoming.some(m => mentions(m, viewer))
           ) };
@@ -86,7 +91,7 @@ export default function useChatReading({ conversation, viewer, paused, setConver
   const waiting = [...new Set([...(snapshot?.mentions || []), ...since.filter(m => mentions(m, viewer)).map(m => m.messageId)].map(String))]
     .filter(id => !visited.includes(id) && !history.some(m => String(m.messageId) === id && (m.reported || m.recalled)));
   return {
-    through, first: snapshot?.first, count: firstVisited ? 0 : snapshot?.count,
+    receipt: active ? receipt : 0, first: snapshot?.first, count: firstVisited ? 0 : snapshot?.count,
     newCount: since.filter(m => Number(m.messageId) > Math.max(visible, read.current)).length,
     waiting, visitFirst, nextMention() {
       const id = waiting[0];

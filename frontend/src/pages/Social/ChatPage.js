@@ -430,11 +430,13 @@ export default function ChatPage({ route }) {
   const [schedule, setSchedule] = useState(null);
   const [searchKind, setSearchKind] = useState(null);
   const [windowRows, setWindowRows] = useState(null);
+  const [locating, setLocating] = useState(false);
   const [pendingJump, setPendingJump] = useState(null);
   const lookup = useRef(null);
   useEffect(() => {
     setWindowRows(null);
     setPendingJump(null);
+    setLocating(false);
     setTargetMissing(false);
     anchorHandledRef.current = null;
     return () => lookup.current?.abort();
@@ -1141,6 +1143,8 @@ export default function ChatPage({ route }) {
       if (!selected?.messageId) return;
       try {
         await reportMessage(selected.messageId);
+        setWindowRows(rows => rows?.map(row => row.messageId === selected.messageId
+          ? { ...row, reported: true, content: null } : row) || null);
         // Shadow-hide immediately for the reporter; other viewers pick the flag
         // up from the server on their next history fetch.
         setConversations((prev) =>
@@ -1202,7 +1206,7 @@ export default function ChatPage({ route }) {
   const reading = useChatReading({
     conversation: String(conversation?.conversationId) === String(conversationId) ? conversation : null,
     viewer: currentUser?.id, setConversations,
-    paused: !!schedule || !!photoSelection || !!windowRows || !!searchKind || !!pendingJump ||
+    paused: locating || !!schedule || !!photoSelection || !!windowRows || !!searchKind || !!pendingJump ||
       (!!targetId && anchorHandledRef.current !== conversationId),
   });
 
@@ -1267,6 +1271,7 @@ export default function ChatPage({ route }) {
 
   const jumpToEnd = useCallback(() => {
     lookup.current?.abort();
+    setLocating(false);
     setPendingJump(null);
     setWindowRows(null);
     setShowJumpToEnd(false);
@@ -1347,6 +1352,9 @@ export default function ChatPage({ route }) {
   ]);
 
   const updateConversationHistory = (updater) => {
+    // Updates to older polls, reactions, edits and recalls belong in the
+    // detached context too. Local sends leave that window for the live tail.
+    setWindowRows(rows => rows && updater(rows).filter(row => !isLocalOnlyMessage(row)));
     setConversations((prev) =>
       prev.map((conv) => {
         if (Number(conv.conversationId) !== Number(conversationId)) return conv;
@@ -1381,7 +1389,7 @@ export default function ChatPage({ route }) {
 
     const messagesToMarkRead = history.filter((msg) => {
       if (!msg?.messageId || isLocalOnlyMessage(msg)) return false;
-      if (!reading.through || Number(msg.messageId) > reading.through) return false;
+      if (!reading.receipt || Number(msg.messageId) > reading.receipt) return false;
       if (String(msg.senderId) === String(currentUser.id)) return false;
 
       const statusForCurrentUser = String(msg.deliveryStatus?.[currentUser.id] || "").toUpperCase();
@@ -1416,7 +1424,7 @@ export default function ChatPage({ route }) {
     });
 
   }, [
-    reading.through,
+    reading.receipt,
     conversation?.chatHistory,
     conversationId,
     conversationType,
@@ -1493,6 +1501,7 @@ export default function ChatPage({ route }) {
   };
 
   const appendOptimisticMessage = (message) => {
+    if (windowRows) jumpToEnd();
     updateConversationHistory((history) => [...history, message].sort(sortByTimeAscending));
   };
 
@@ -1765,12 +1774,14 @@ export default function ChatPage({ route }) {
   };
 
   const scrollToMessage = (messageId) => {
+    lookup.current?.abort();
+    setLocating(false);
     const index = messages.findIndex(
       (it) => it.type !== "date" && containsMessage(it, messageId)
     );
     if (index < 0) {
       if (!messageId) return;
-      lookup.current?.abort();
+      setLocating(true);
       lookup.current = new AbortController();
       const { signal } = lookup.current;
       chatRequest("context", { conversationId, conversationType, anchor: messageId }, "get", undefined, signal)
@@ -1784,7 +1795,8 @@ export default function ChatPage({ route }) {
           if (signal.aborted) return;
           if (String(messageId) === targetId) setTargetMissing(true);
           else showAlert(i18n.t("reply"), i18n.t("resourceUnavailable"));
-        });
+        })
+        .finally(() => { if (!signal.aborted) setLocating(false); });
       return;
     }
     try {
@@ -3164,6 +3176,7 @@ export default function ChatPage({ route }) {
           </Text>
         </Pressable>
       )}
+      {locating && <ActivityIndicator style={{ margin: 8 }} color="#1761AB" />}
       {targetMissing && !hasTarget && <Text style={styles.dateText}>{i18n.t("resourceUnavailable")}</Text>}
       {conversationType === "group" && conversation?.notice && (
         <GroupNoticeBanner
