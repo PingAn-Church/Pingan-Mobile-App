@@ -5,7 +5,6 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -16,6 +15,8 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import i18n from "../../../i18n";
+import { AppText, Heading } from "../../components/ui";
+import { makeStyles, useTheme } from "../../theme";
 import { LanguageContext } from "../../context/LanguageContext";
 import { UserContext } from "../../context/UserContext";
 import { showAlert } from "../../utils/showAlert";
@@ -32,6 +33,21 @@ import {
   getMySpiritualGiftResult,
 } from "./spiritualGiftService";
 
+// Layout values
+const CONTENT_MAX_WIDTH = 760;
+const PODIUM_HEIGHT_FIRST = 136;
+const PODIUM_HEIGHT_SECOND = 118;
+const PODIUM_HEIGHT_THIRD = 104;
+const RANK_BADGE_SIZE = 24;
+const TIE_LINK_MIN_HEIGHT = 34;
+const SCORE_LIST_MIN_HEIGHT = 145;
+const SCORE_ROW_MIN_HEIGHT = 48;
+const SCORE_TRACK_HEIGHT = 3;
+const SCORE_VALUE_WIDTH = 42;
+const TIE_DIALOG_MAX_WIDTH = 480;
+const TIE_DIALOG_MAX_HEIGHT = "65%";
+const TIE_ROW_MIN_HEIGHT = 46;
+
 interface RankedGift {
   gift: SpiritualGiftDefinition;
   score: number;
@@ -41,6 +57,8 @@ interface RankedGift {
 
 export default function GiftResultsScreen() {
   const insets = useSafeAreaInsets();
+  const styles = useStyles();
+  const { colors, sizes, spacing } = useTheme();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { user } = useContext(UserContext);
@@ -109,7 +127,7 @@ export default function GiftResultsScreen() {
   const podium = [visibleTop[1], visibleTop[0], visibleTop[2]].filter(
     (item): item is RankedGift => Boolean(item)
   );
-  const contentWidth = Math.min(width - 28, 760);
+  const contentWidth = Math.min(width - spacing.base * 2, CONTENT_MAX_WIDTH);
 
   const copyResult = async () => {
     if (!result) return;
@@ -133,17 +151,19 @@ export default function GiftResultsScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#176B55" />
+        <ActivityIndicator size="large" color={colors.gifts.accent} />
       </View>
     );
   }
 
   if (loadFailed || !result) {
     return (
-      <View style={[styles.center, { padding: 24 }]}>
-        <Text style={styles.errorText}>{i18n.t("giftResultLoadFailed")}</Text>
+      <View style={[styles.center, styles.errorContent]}>
+        <AppText variant="secondary" style={styles.errorText}>
+          {i18n.t("giftResultLoadFailed")}
+        </AppText>
         <TouchableOpacity style={styles.retryButton} onPress={loadResult}>
-          <Text style={styles.retryText}>{i18n.t("retry")}</Text>
+          <AppText variant="button" size="md">{i18n.t("retry")}</AppText>
         </TouchableOpacity>
       </View>
     );
@@ -152,10 +172,17 @@ export default function GiftResultsScreen() {
   return (
     <View style={styles.screen}>
       <View style={[styles.content, { width: contentWidth }]}>
-        <Text style={styles.heading}>{i18n.t("yourLeadingGifts")}</Text>
+        <Heading level={2} style={styles.heading}>
+          {i18n.t("yourLeadingGifts")}
+        </Heading>
         <View style={styles.topRow}>
           {podium.map((item) => {
-            const podiumHeight = item.rank === 1 ? 136 : item.rank === 2 ? 118 : 104;
+            const podiumHeight =
+              item.rank === 1
+                ? PODIUM_HEIGHT_FIRST
+                : item.rank === 2
+                  ? PODIUM_HEIGHT_SECOND
+                  : PODIUM_HEIGHT_THIRD;
             const badgeStyle =
               item.rank === 1
                 ? styles.rankFirst
@@ -169,12 +196,20 @@ export default function GiftResultsScreen() {
                 onPress={() => setSelectedGift(item.gift)}
               >
                 <View style={[styles.rankBadge, badgeStyle]}>
-                  <Text style={styles.rankText}>{item.rank}</Text>
+                  <AppText variant="badge">{item.rank}</AppText>
                 </View>
-                <Text style={styles.topName} numberOfLines={2} adjustsFontSizeToFit>
+                <AppText
+                  variant="cardTitleSmall"
+                  size="sm"
+                  style={styles.topName}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                >
                   {item.gift.name[locale]}
-                </Text>
-                <Text style={styles.topScore}>{item.score}/15</Text>
+                </AppText>
+                <AppText variant="caption" weight="bold" style={styles.topScore}>
+                  {item.score}/15
+                </AppText>
               </TouchableOpacity>
             );
           })}
@@ -182,14 +217,16 @@ export default function GiftResultsScreen() {
 
         {hiddenTop.length > 0 && (
           <TouchableOpacity style={styles.tieButton} onPress={() => setShowTies(true)}>
-            <Text style={styles.tieButtonText}>
+            <AppText variant="link" size="xs" style={styles.tieButtonText}>
               {i18n.t("moreTiedGifts", { count: hiddenTop.length })}
-            </Text>
-            <Ionicons name="chevron-forward" size={16} color="#176B55" />
+            </AppText>
+            <Ionicons name="chevron-forward" size={sizes.icon.xs} color={colors.gifts.accent} />
           </TouchableOpacity>
         )}
 
-        <Text style={styles.allScoresTitle}>{i18n.t("allGiftScores")}</Text>
+        <Heading level={2} size="sm" style={styles.allScoresTitle}>
+          {i18n.t("allGiftScores")}
+        </Heading>
         <FlatList
           style={styles.scoreList}
           data={ranked}
@@ -198,12 +235,16 @@ export default function GiftResultsScreen() {
           renderItem={({ item }) => (
             <TouchableOpacity style={styles.scoreRow} onPress={() => setSelectedGift(item.gift)}>
               <View style={styles.scoreLabelArea}>
-                <Text style={styles.scoreName}>{item.gift.name[locale]}</Text>
+                <AppText variant="body" size="sm" weight="semibold" color="textPrimary" style={styles.rowText}>
+                  {item.gift.name[locale]}
+                </AppText>
                 <View style={styles.scoreTrack}>
                   <View style={[styles.scoreFill, { width: `${(item.score / 15) * 100}%` }]} />
                 </View>
               </View>
-              <Text style={styles.scoreValue}>{item.score}/15</Text>
+              <AppText variant="body" size="sm" weight="bold" style={styles.scoreValue}>
+                {item.score}/15
+              </AppText>
             </TouchableOpacity>
           )}
         />
@@ -211,21 +252,25 @@ export default function GiftResultsScreen() {
         {/* Bottom inset keeps these above the system navigation bar (edge-to-edge). */}
         <View style={[styles.actions, { paddingBottom: insets.bottom }]}>
           <TouchableOpacity style={styles.primaryButton} onPress={copyResult}>
-            <Ionicons name="copy-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.primaryText}>{i18n.t("copyGiftResults")}</Text>
+            <Ionicons name="copy-outline" size={sizes.icon.sm} color={colors.onPrimary} />
+            <AppText variant="button" size="md">{i18n.t("copyGiftResults")}</AppText>
           </TouchableOpacity>
           <View style={styles.secondaryRow}>
             <TouchableOpacity
               style={styles.secondaryButton}
               onPress={() => navigation.replace("GiftAssessment")}
             >
-              <Text style={styles.secondaryText}>{i18n.t("retakeGiftAssessment")}</Text>
+              <AppText variant="button" size="sm" color="textPrimary" style={styles.secondaryText}>
+                {i18n.t("retakeGiftAssessment")}
+              </AppText>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.secondaryButton}
               onPress={() => navigation.navigate("HomeTabs", { screen: "Home" })}
             >
-              <Text style={styles.secondaryText}>{i18n.t("backToHome")}</Text>
+              <AppText variant="button" size="sm" color="textPrimary" style={styles.secondaryText}>
+                {i18n.t("backToHome")}
+              </AppText>
             </TouchableOpacity>
           </View>
         </View>
@@ -242,9 +287,11 @@ export default function GiftResultsScreen() {
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowTies(false)} />
           <View style={styles.tieDialog}>
             <View style={styles.tieHeader}>
-              <Text style={styles.tieTitle}>{i18n.t("additionalTiedGifts")}</Text>
+              <Heading level={2} size="lg" style={styles.tieTitle}>
+                {i18n.t("additionalTiedGifts")}
+              </Heading>
               <TouchableOpacity style={styles.closeButton} onPress={() => setShowTies(false)}>
-                <Ionicons name="close" size={22} color="#344054" />
+                <Ionicons name="close" size={sizes.icon.lg} color={colors.textPrimary} />
               </TouchableOpacity>
             </View>
             <FlatList
@@ -258,8 +305,12 @@ export default function GiftResultsScreen() {
                     setTimeout(() => setSelectedGift(item.gift), 180);
                   }}
                 >
-                  <Text style={styles.tieName}>{item.gift.name[locale]}</Text>
-                  <Text style={styles.tieScore}>{item.score}/15</Text>
+                  <AppText variant="body" size="sm" weight="semibold" color="textPrimary" style={styles.rowText}>
+                    {item.gift.name[locale]}
+                  </AppText>
+                  <AppText variant="body" size="sm" weight="bold" style={styles.tieScore}>
+                    {item.score}/15
+                  </AppText>
                 </TouchableOpacity>
               )}
             />
@@ -270,45 +321,176 @@ export default function GiftResultsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F6F8FA", alignItems: "center" },
-  center: { flex: 1, backgroundColor: "#F6F8FA", alignItems: "center", justifyContent: "center" },
-  content: { flex: 1, paddingHorizontal: 2, paddingTop: 14, paddingBottom: 12 },
-  heading: { color: "#17212B", fontSize: 20, fontWeight: "800", textAlign: "center", marginBottom: 10 },
-  topRow: { minHeight: 136, flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  topCard: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#D9E5DF", alignItems: "center", justifyContent: "center", padding: 8 },
-  rankBadge: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", marginBottom: 5 },
-  rankFirst: { backgroundColor: "#D5A11E" },
-  rankSecond: { backgroundColor: "#8C98A4" },
-  rankThird: { backgroundColor: "#B97845" },
-  rankText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
-  topName: { color: "#24483C", fontSize: 13, lineHeight: 17, fontWeight: "800", textAlign: "center" },
-  topScore: { color: "#667085", fontSize: 12, marginTop: 4, fontWeight: "700" },
-  tieButton: { minHeight: 34, flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: 5 },
-  tieButtonText: { color: "#176B55", fontSize: 12, fontWeight: "700" },
-  allScoresTitle: { color: "#344054", fontSize: 14, fontWeight: "800", marginTop: 8, marginBottom: 6 },
-  scoreList: { flex: 1, minHeight: 145, backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#E4E7EC" },
-  scoreRow: { minHeight: 48, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#EAECF0" },
-  scoreLabelArea: { flex: 1, marginRight: 12 },
-  scoreName: { color: "#344054", fontSize: 13, fontWeight: "700" },
-  scoreTrack: { height: 3, backgroundColor: "#E4E7EC", borderRadius: 2, marginTop: 5, overflow: "hidden" },
-  scoreFill: { height: "100%", backgroundColor: "#2A8068" },
-  scoreValue: { width: 42, color: "#176B55", fontSize: 13, fontWeight: "800", textAlign: "right" },
-  actions: { paddingTop: 10 },
-  primaryButton: { minHeight: 46, flexDirection: "row", gap: 7, alignItems: "center", justifyContent: "center", backgroundColor: "#176B55", borderRadius: 8 },
-  primaryText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-  secondaryRow: { flexDirection: "row", gap: 8, marginTop: 8 },
-  secondaryButton: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", borderRadius: 8, borderWidth: 1, borderColor: "#C9D8D2", paddingHorizontal: 5 },
-  secondaryText: { color: "#344054", fontSize: 13, fontWeight: "700", textAlign: "center" },
-  errorText: { color: "#475467", fontSize: 15, textAlign: "center" },
-  retryButton: { marginTop: 18, paddingVertical: 11, paddingHorizontal: 28, backgroundColor: "#176B55", borderRadius: 8 },
-  retryText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.48)", alignItems: "center", justifyContent: "center", padding: 20 },
-  tieDialog: { width: "100%", maxWidth: 480, maxHeight: "65%", backgroundColor: "#FFFFFF", borderRadius: 8, padding: 16 },
-  tieHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  tieTitle: { flex: 1, color: "#17212B", fontSize: 18, fontWeight: "800" },
-  closeButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  tieRow: { minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#EAECF0" },
-  tieName: { color: "#344054", fontSize: 14, fontWeight: "700" },
-  tieScore: { color: "#176B55", fontSize: 14, fontWeight: "800" },
+const useStyles = makeStyles((t) => {
+  const tight = (size) => Math.round(size * t.typography.lineHeight.tight);
+  const normal = (size) => Math.round(size * t.typography.lineHeight.normal);
+
+  return {
+    screen: { flex: 1, backgroundColor: t.colors.backgroundMuted, alignItems: "center" },
+    center: {
+      flex: 1,
+      backgroundColor: t.colors.backgroundMuted,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    errorContent: { padding: t.spacing.xl },
+    errorText: { textAlign: "center" },
+    retryButton: {
+      marginTop: t.spacing.lg,
+      paddingVertical: t.components.button.paddingVertical,
+      paddingHorizontal: t.components.button.paddingHorizontal,
+      backgroundColor: t.colors.gifts.accent,
+      borderRadius: t.radius.control,
+    },
+    content: {
+      flex: 1,
+      paddingHorizontal: t.spacing.xs,
+      paddingTop: t.spacing.base,
+      paddingBottom: t.spacing.md,
+    },
+    heading: { textAlign: "center", marginBottom: t.spacing.md },
+
+    topRow: {
+      minHeight: PODIUM_HEIGHT_FIRST,
+      flexDirection: "row",
+      alignItems: "flex-end",
+      gap: t.spacing.sm,
+    },
+    topCard: {
+      flex: 1,
+      backgroundColor: t.colors.surface,
+      borderRadius: t.radius.card,
+      borderWidth: t.components.card.borderWidth,
+      borderColor: t.colors.gifts.tileBorder,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: t.spacing.sm,
+    },
+    rankBadge: {
+      width: RANK_BADGE_SIZE,
+      height: RANK_BADGE_SIZE,
+      borderRadius: t.radius.full,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: t.spacing.xs,
+    },
+    rankFirst: { backgroundColor: t.colors.gifts.rankFirst },
+    rankSecond: { backgroundColor: t.colors.gifts.rankSecond },
+    rankThird: { backgroundColor: t.colors.gifts.rankThird },
+    topName: {
+      color: t.colors.gifts.tileText,
+      textAlign: "center",
+      lineHeight: tight(t.typography.fontSize.sm),
+    },
+    topScore: { marginTop: t.spacing.xs },
+    tieButton: {
+      minHeight: TIE_LINK_MIN_HEIGHT,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: t.spacing.xs,
+    },
+    tieButtonText: { color: t.colors.gifts.accent },
+
+    allScoresTitle: {
+      marginTop: t.spacing.sm,
+      marginBottom: t.spacing.sm,
+      lineHeight: tight(t.typography.fontSize.sm),
+    },
+    scoreList: {
+      flex: 1,
+      minHeight: SCORE_LIST_MIN_HEIGHT,
+      backgroundColor: t.colors.surface,
+      borderRadius: t.radius.card,
+      borderWidth: t.components.card.borderWidth,
+      borderColor: t.colors.borderSubtle,
+    },
+    scoreRow: {
+      minHeight: SCORE_ROW_MIN_HEIGHT,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: t.spacing.md,
+      paddingVertical: t.spacing.sm,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: t.colors.borderSubtle,
+    },
+    scoreLabelArea: { flex: 1, marginRight: t.spacing.md },
+    rowText: { lineHeight: normal(t.typography.fontSize.sm) },
+    scoreTrack: {
+      height: SCORE_TRACK_HEIGHT,
+      backgroundColor: t.colors.gifts.barTrack,
+      borderRadius: t.radius.full,
+      marginTop: t.spacing.xs,
+      overflow: "hidden",
+    },
+    scoreFill: { height: "100%", backgroundColor: t.colors.gifts.accent },
+    scoreValue: {
+      width: SCORE_VALUE_WIDTH,
+      color: t.colors.gifts.accent,
+      textAlign: "right",
+      lineHeight: normal(t.typography.fontSize.sm),
+    },
+
+    actions: { paddingTop: t.spacing.md },
+    primaryButton: {
+      minHeight: t.sizes.minTouchTarget,
+      flexDirection: "row",
+      gap: t.spacing.sm,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: t.colors.gifts.accent,
+      borderRadius: t.radius.control,
+    },
+    secondaryRow: { flexDirection: "row", gap: t.spacing.sm, marginTop: t.spacing.sm },
+    secondaryButton: {
+      flex: 1,
+      minHeight: t.sizes.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: t.colors.surface,
+      borderRadius: t.radius.control,
+      borderWidth: 1,
+      borderColor: t.colors.gifts.secondaryButtonBorder,
+      paddingHorizontal: t.spacing.xs,
+    },
+    secondaryText: { textAlign: "center" },
+
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: t.colors.gifts.backdrop,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: t.spacing.lg,
+    },
+    tieDialog: {
+      width: "100%",
+      maxWidth: TIE_DIALOG_MAX_WIDTH,
+      maxHeight: TIE_DIALOG_MAX_HEIGHT,
+      backgroundColor: t.colors.surface,
+      borderRadius: t.radius.card,
+      padding: t.spacing.base,
+    },
+    tieHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: t.spacing.sm,
+    },
+    tieTitle: { flex: 1, lineHeight: tight(t.typography.fontSize.lg) },
+    closeButton: {
+      width: t.sizes.minTouchTarget,
+      height: t.sizes.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    tieRow: {
+      minHeight: TIE_ROW_MIN_HEIGHT,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: t.colors.borderSubtle,
+    },
+    tieScore: { color: t.colors.gifts.accent, lineHeight: normal(t.typography.fontSize.sm) },
+  };
 });

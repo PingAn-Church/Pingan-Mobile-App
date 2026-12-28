@@ -3,8 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   Platform,
-  StyleSheet,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -14,6 +12,8 @@ import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import i18n from "../../../i18n";
+import { AppText } from "../../components/ui";
+import { makeStyles, useTheme } from "../../theme";
 import { LanguageContext } from "../../context/LanguageContext";
 import { UserContext } from "../../context/UserContext";
 import { showAlert } from "../../utils/showAlert";
@@ -27,6 +27,13 @@ import {
   saveAssessmentProgress,
 } from "./spiritualGiftService";
 
+// Layout values
+const CONTENT_MAX_WIDTH = 720;
+const TRACK_HEIGHT = 4;
+const QUESTION_MIN_HEIGHT = 112;
+const OPTION_MIN_HEIGHT = 52;
+const FOOTER_MIN_HEIGHT = 72;
+
 const OPTIONS = [
   { score: 3, label: { zh: "许多", en: "A lot" } },
   { score: 2, label: { zh: "有些", en: "Some" } },
@@ -36,6 +43,8 @@ const OPTIONS = [
 
 export default function GiftAssessmentScreen() {
   const insets = useSafeAreaInsets();
+  const styles = useStyles();
+  const { colors, sizes, spacing } = useTheme();
   const navigation = useNavigation<any>();
   const { user } = useContext(UserContext);
   const { language } = useContext(LanguageContext);
@@ -174,13 +183,15 @@ export default function GiftAssessmentScreen() {
 
   const progress = submitting ? 1 : currentIndex / QUESTION_COUNT;
   const question = SPIRITUAL_GIFT_QUESTIONS[currentIndex];
-  const contentWidth = Math.min(width - 32, 720);
+  const contentWidth = Math.min(width - spacing.base * 2, CONTENT_MAX_WIDTH);
 
   if (restoring) {
     return (
       <View style={[styles.screen, styles.restoringScreen]}>
-        <ActivityIndicator size="large" color="#176B55" />
-        <Text style={styles.savingText}>{i18n.t("restoringGiftProgress")}</Text>
+        <ActivityIndicator size="large" color={colors.gifts.accent} />
+        <AppText variant="secondary" size="xs" style={styles.savingText}>
+          {i18n.t("restoringGiftProgress")}
+        </AppText>
       </View>
     );
   }
@@ -191,7 +202,9 @@ export default function GiftAssessmentScreen() {
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
         </View>
-        <Text style={styles.progressText}>{Math.round(progress * 100)}%</Text>
+        <AppText variant="caption" weight="bold" style={styles.progressText}>
+          {Math.round(progress * 100)}%
+        </AppText>
       </View>
 
       <View style={styles.stage}>
@@ -201,7 +214,9 @@ export default function GiftAssessmentScreen() {
             { width: contentWidth, opacity, transform: [{ translateX }] },
           ]}
         >
-          <Text style={styles.questionText}>{question.text[locale]}</Text>
+          <AppText variant="sectionTitle" style={styles.questionText}>
+            {question.text[locale]}
+          </AppText>
 
           <View style={styles.optionsRow}>
             {OPTIONS.map((option) => {
@@ -215,9 +230,13 @@ export default function GiftAssessmentScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                 >
-                  <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
+                  <AppText
+                    variant="cardTitleSmall"
+                    size="xs"
+                    style={[styles.optionText, selected && styles.optionTextSelected]}
+                  >
                     {option.label[locale]}
-                  </Text>
+                  </AppText>
                 </TouchableOpacity>
               );
             })}
@@ -226,19 +245,23 @@ export default function GiftAssessmentScreen() {
       </View>
 
       {/* Bottom inset keeps Back/Next above the system navigation bar (edge-to-edge). */}
-      <View style={[styles.footer, { width: contentWidth, paddingBottom: 14 + insets.bottom }]}>
+      <View style={[styles.footer, { width: contentWidth, paddingBottom: spacing.base + insets.bottom }]}>
         {currentIndex > 0 ? (
           <TouchableOpacity style={styles.previousButton} onPress={goPrevious} disabled={submitting}>
-            <Ionicons name="chevron-back" size={19} color="#344054" />
-            <Text style={styles.previousText}>{i18n.t("previousQuestion")}</Text>
+            <Ionicons name="chevron-back" size={sizes.icon.md} color={colors.textPrimary} />
+            <AppText variant="link" size="sm" color="textPrimary">
+              {i18n.t("previousQuestion")}
+            </AppText>
           </TouchableOpacity>
         ) : (
           <View />
         )}
         {submitting && (
           <View style={styles.savingRow}>
-            <ActivityIndicator size="small" color="#176B55" />
-            <Text style={styles.savingText}>{i18n.t("calculatingGiftResult")}</Text>
+            <ActivityIndicator size="small" color={colors.gifts.accent} />
+            <AppText variant="secondary" size="xs" style={styles.savingText}>
+              {i18n.t("calculatingGiftResult")}
+            </AppText>
           </View>
         )}
       </View>
@@ -246,24 +269,58 @@ export default function GiftAssessmentScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F6F8FA" },
-  restoringScreen: { alignItems: "center", justifyContent: "center", gap: 10 },
-  progressArea: { paddingTop: 14, paddingHorizontal: 20, alignItems: "center" },
-  progressTrack: { width: "100%", maxWidth: 720, height: 4, backgroundColor: "#DDE4E1", borderRadius: 2, overflow: "hidden" },
-  progressFill: { height: "100%", backgroundColor: "#176B55", borderRadius: 2 },
-  progressText: { color: "#667085", fontSize: 12, fontWeight: "700", marginTop: 6 },
-  stage: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+const useStyles = makeStyles((t) => ({
+  screen: { flex: 1, backgroundColor: t.colors.backgroundMuted },
+  restoringScreen: { alignItems: "center", justifyContent: "center", gap: t.spacing.md },
+  progressArea: { paddingTop: t.spacing.base, paddingHorizontal: t.spacing.lg, alignItems: "center" },
+  progressTrack: {
+    width: "100%",
+    maxWidth: CONTENT_MAX_WIDTH,
+    height: TRACK_HEIGHT,
+    backgroundColor: t.colors.gifts.barTrack,
+    borderRadius: t.radius.full,
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", backgroundColor: t.colors.gifts.accent, borderRadius: t.radius.full },
+  progressText: { marginTop: t.spacing.sm },
+  stage: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: t.spacing.base },
   questionPanel: { alignItems: "stretch" },
-  questionText: { color: "#17212B", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "center", minHeight: 112, textAlignVertical: "center" },
-  optionsRow: { flexDirection: "row", gap: 7, marginTop: 40 },
-  option: { flex: 1, minHeight: 52, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: "#C9D8D2", backgroundColor: "#FFFFFF" },
-  optionSelected: { borderColor: "#176B55", backgroundColor: "#E7F2EE" },
-  optionText: { color: "#475467", fontSize: 12, lineHeight: 16, fontWeight: "700", textAlign: "center" },
-  optionTextSelected: { color: "#155B49" },
-  footer: { minHeight: 72, alignSelf: "center", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2, paddingBottom: 14 },
-  previousButton: { minHeight: 44, flexDirection: "row", alignItems: "center", paddingRight: 14 },
-  previousText: { color: "#344054", fontSize: 14, fontWeight: "700" },
-  savingRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  savingText: { color: "#667085", fontSize: 12 },
-});
+  questionText: { textAlign: "center", minHeight: QUESTION_MIN_HEIGHT, textAlignVertical: "center" },
+  optionsRow: { flexDirection: "row", gap: t.spacing.sm, marginTop: t.spacing["3xl"] },
+  option: {
+    flex: 1,
+    minHeight: OPTION_MIN_HEIGHT,
+    paddingHorizontal: t.spacing.xs,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: t.radius.card,
+    borderWidth: t.components.card.borderWidth,
+    borderColor: t.colors.gifts.optionBorder,
+    backgroundColor: t.colors.surface,
+  },
+  optionSelected: { borderColor: t.colors.gifts.accent, backgroundColor: t.colors.gifts.optionSelected },
+  optionText: {
+    textAlign: "center",
+    lineHeight: Math.round(t.typography.fontSize.xs * t.typography.lineHeight.tight),
+  },
+  optionTextSelected: { color: t.colors.gifts.optionSelectedText },
+  footer: {
+    minHeight: FOOTER_MIN_HEIGHT,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: t.spacing.xs,
+    paddingBottom: t.spacing.base,
+  },
+  previousButton: {
+    minHeight: t.sizes.minTouchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingRight: t.spacing.base,
+  },
+  savingRow: { flexDirection: "row", alignItems: "center", gap: t.spacing.sm },
+  savingText: {
+    lineHeight: Math.round(t.typography.fontSize.xs * t.typography.lineHeight.normal),
+  },
+}));
