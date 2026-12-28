@@ -1,4 +1,10 @@
 {
+  "chatVoicePreview": "Tap play to preview",
+  "chatNeedMic": "Allow microphone access to record a voice message.",
+  "chatRecordError": "Unable to record or play audio. Try again.",
+  "chatVoiceHold": "Hold the mic to record, then release to preview.",
+  "chatVoiceStop": "Tap stop to preview",
+  "chatVoiceSlide": "← Cancel  ↑ Lock",
   "chatVoiceNew": "Unplayed",
   "chatPlayVoice": "Play or pause voice message",
   "chatSeekVoice": "Seek within voice message",

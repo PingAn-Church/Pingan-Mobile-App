@@ -1,4 +1,10 @@
 {
+  "chatVoicePreview": "点播放可试听",
+  "chatNeedMic": "请允许麦克风权限以录制语音。",
+  "chatRecordError": "录音或播放失败，请重试。",
+  "chatVoiceHold": "请按住麦克风录音，松开后可试听。",
+  "chatVoiceStop": "点停止后试听",
+  "chatVoiceSlide": "← 左滑取消  ↑ 上滑锁定",
   "chatVoiceNew": "未播放",
   "chatPlayVoice": "播放或暂停语音",
   "chatSeekVoice": "点按调整播放进度",
