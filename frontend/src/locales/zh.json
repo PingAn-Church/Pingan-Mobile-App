@@ -1,4 +1,8 @@
 {
+  "chatVoiceNew": "未播放",
+  "chatPlayVoice": "播放或暂停语音",
+  "chatSeekVoice": "点按调整播放进度",
+  "chatVoiceSpeed": "播放速度",
   "movePhotoLeft": "向前移动",
   "movePhotoRight": "向后移动",
   "photoCaption": "添加说明，作为下一条文字消息发送",

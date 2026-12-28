@@ -105,6 +105,7 @@ export default function MessageBubble({
   item,
   previous,
   currentUserId,
+  nextVoiceId,
   conversationType,
   conversationId,
   language,
@@ -334,6 +335,9 @@ export default function MessageBubble({
               >
                 <VoicePlayer
                   audioUrl={audioUrl}
+                  viewerId={currentUserId}
+                  messageId={item.messageId}
+                  nextVoiceId={nextVoiceId}
                   duration={duration}
                   conversationId={conversationId}
                   isMe={isMe}

@@ -3210,6 +3210,8 @@ export default function ChatPage({ route }) {
             <MessageBubble
               item={item}
               previous={messages[index + 1]}
+              nextVoiceId={messages[index - 1]?.type === "voice" && !messages[index - 1].reported &&
+                !messages[index - 1].recalled ? messages[index - 1].messageId : null}
               currentUserId={currentUser?.id}
               conversationType={conversationType}
               conversationId={conversationId}

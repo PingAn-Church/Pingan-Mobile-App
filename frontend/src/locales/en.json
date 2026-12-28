@@ -1,4 +1,8 @@
 {
+  "chatVoiceNew": "Unplayed",
+  "chatPlayVoice": "Play or pause voice message",
+  "chatSeekVoice": "Seek within voice message",
+  "chatVoiceSpeed": "Playback speed",
   "movePhotoLeft": "Move left",
   "movePhotoRight": "Move right",
   "photoCaption": "Add a caption as a follow-up message",
