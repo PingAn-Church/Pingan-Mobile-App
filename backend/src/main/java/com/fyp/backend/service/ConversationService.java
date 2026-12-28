@@ -778,6 +778,7 @@ public class ConversationService {
         // Remove the current user from the participants list
         groupConversation.getParticipants().remove(currentUser);
         groupConversation.getMemberLabels().remove(currentUserId);
+        conversationReadStateService.forget(conversationId, currentUserId);
         groupConversation.getAdmins().remove(currentUser);
         groupConversation.setUpdatedAt(now());
 
