@@ -1,4 +1,5 @@
 {
+  "chatHistoryRefreshFailed": "最新消息加载失败",
   "chatDescriptionLimit": "活动简介最多 255 字，已截取开头内容，请核对后再保存。",
   "chatOptions": "聊天菜单",
   "chatToEvent": "从消息创建活动",

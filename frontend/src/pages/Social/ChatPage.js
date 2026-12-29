@@ -93,6 +93,7 @@ import { searchUsers, startGroupChat, startPrivateChat } from "../../service/Use
 import useDebouncedValue from "../../hooks/useDebouncedValue";
 import { setActiveConversation, clearActiveConversation } from "../../utils/activeConversation";
 import VoiceRecorder from "../../components/Chat/VoiceRecorder";
+import useChatHistorySync from "../../components/Chat/useChatHistorySync";
 import useChatReading from "../../components/Chat/useChatReading";
 import { useMemberLabels } from "../../components/Chat/MemberLabels";
 import ScheduledMessages from "../../components/Chat/ScheduledMessages";
@@ -259,7 +260,7 @@ const applyMentionToText = (text, label) =>
 
 const getConversationPreview = (conversation, currentUserId) => {
   const history = conversation?.chatHistory || [];
-  const lastMessage = history[history.length - 1];
+  const lastMessage = conversation?.lastMessage || history[history.length - 1];
   if (!lastMessage) return i18n.t("chat");
 
   const content = messagePreview(lastMessage);
@@ -334,7 +335,8 @@ export default function ChatPage({ route }) {
     setConversations,
     setConversationMuted,
     loadOlderMessages,
-    ensureHistoryLoaded,
+    historyRevision,
+    markMessagesAsDelivered,
     drafts,
     draftsLoaded,
     saveDraft,
@@ -374,9 +376,12 @@ export default function ChatPage({ route }) {
   useEffect(() => {
     imagePresignedUrlsRef.current = imagePresignedUrls;
   }, [imagePresignedUrls]);
-  const [conversation, setConversation] = useState(null);
-
-  const [conversationType, setConversationType] = useState("");
+  const conversation = conversations.find(c => String(c.conversationId) === String(conversationId));
+  const conversationType = conversation?.conversationType || "";
+  const historySync = useChatHistorySync({
+    conversation, viewer: currentUser?.id, revision: historyRevision,
+    notificationKey: route.params?.notificationKey, setConversations, markMessagesAsDelivered,
+  });
   const [isSendingText, setIsSendingText] = useState(false);
   // The panel behind the composer's "+" (photo, event share).
   const [actionSheetVisible, setActionSheetVisible] = useState(false);
@@ -533,20 +538,6 @@ export default function ChatPage({ route }) {
     refreshedForPush.current = true;
     fetchInitialData();
   }, [fromNotification, loadingConversations, conversations, conversationId, fetchInitialData]);
-
-  useEffect(() => {
-    const conv = conversations.find((c) => Number(c.conversationId) === Number(conversationId));
-    if (!conv) return;
-
-    setConversation(conv);
-    setConversationType(conv.conversationType);
-
-    // History loads lazily on first open (the list no longer prefetches it);
-    // ensureHistoryLoaded is idempotent and no-ops once the page is in.
-    if (!conv.historyLoaded) {
-      ensureHistoryLoaded(conv.conversationId, conv.conversationType);
-    }
-  }, [conversations, conversationId]);
 
   // The server already sends the roster alongside its names. A message or
   // read update should never fetch every participant's profile again.
@@ -1197,10 +1188,10 @@ export default function ChatPage({ route }) {
   }, [contextMenu.x, contextMenu.y, contextMenuSize.height, contextMenuSize.width, windowHeight, windowWidth]);
 
   const reading = useChatReading({
-    conversation: String(conversation?.conversationId) === String(conversationId) ? conversation : null,
-    viewer: currentUser?.id, setConversations,
-    paused: locating || !!schedule || !!photoSelection || !!windowRows || !!searchKind || !!pendingJump ||
-      (!!targetId && anchorHandledRef.current !== conversationId),
+    conversation, viewer: currentUser?.id, setConversations,
+    active: historySync.active && !historySync.loading && !locating && !schedule &&
+      !photoSelection && !windowRows && !searchKind && !pendingJump &&
+      (!targetId || anchorHandledRef.current === conversationId),
   });
 
   const messages = useMemo(() => {
@@ -1302,7 +1293,8 @@ export default function ChatPage({ route }) {
   // point days back. Landing on the newest message is both correct and what someone
   // three hundred messages behind actually wants.
   useEffect(() => {
-    if (targetId || !conversation || anchorHandledRef.current === conversationId) return;
+    if (!historySync.active || historySync.loading || targetId || !conversation ||
+        anchorHandledRef.current === conversationId) return;
     const history = conversation.chatHistory || [];
     if (!history.length) return; // wait until the first page of messages is present
     anchorHandledRef.current = conversationId; // handle once per open
@@ -1338,6 +1330,8 @@ export default function ChatPage({ route }) {
     conversation?.chatHistory,
     conversation?.conversationType,
     conversation?.unreadCount,
+    historySync.active,
+    historySync.loading,
     targetId,
     conversationId,
     currentUser?.id,
@@ -1807,11 +1801,11 @@ export default function ChatPage({ route }) {
 
   const hasTarget = !!targetId && messages.some((item) => containsMessage(item, targetId));
   useEffect(() => {
-    if (!targetId || !conversation?.historyLoaded || !conversationType ||
+    if (!historySync.active || historySync.loading || !targetId || !conversation?.historyLoaded || !conversationType ||
         String(conversation.conversationId) !== String(conversationId) || anchorHandledRef.current === conversationId) return;
     anchorHandledRef.current = conversationId;
     setPendingJump(targetId);
-  }, [conversationId, targetId, conversation, conversationType]);
+  }, [conversationId, targetId, conversation, conversationType, historySync.active, historySync.loading]);
 
   useEffect(() => {
     if (!pendingJump) return;
@@ -3169,7 +3163,15 @@ export default function ChatPage({ route }) {
           </Text>
         </Pressable>
       )}
-      {locating && <ActivityIndicator style={{ margin: 8 }} color="#1761AB" />}
+      {historySync.failed && (
+        <Pressable onPress={historySync.retry} accessibilityRole="button"
+          style={{ backgroundColor: "#FFF3DB", padding: 12 }}>
+          <Text style={{ textAlign: "center", color: "#854100" }}>
+            {i18n.t("chatHistoryRefreshFailed")} · {i18n.t("retry")}
+          </Text>
+        </Pressable>
+      )}
+      {(locating || (historySync.loading && !messages.length)) && <ActivityIndicator style={{ margin: 8 }} color="#1761AB" />}
       {targetMissing && !hasTarget && <Text style={styles.dateText}>{i18n.t("resourceUnavailable")}</Text>}
       {conversationType === "group" && conversation?.notice && (
         <GroupNoticeBanner

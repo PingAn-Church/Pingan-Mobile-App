@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
-import { useIsFocused } from "@react-navigation/native";
 import { chatRequest } from "../../service/chatExtras";
 import { markConversationRead } from "../../service/ChatService";
 
@@ -8,9 +6,7 @@ const empty = { first: null, mentions: [], count: 0 };
 
 // Freeze the entry boundary before writing any receipts. Visibility is independent
 // of the live history array, which keeps growing even when an older page is open.
-export default function useChatReading({ conversation, viewer, paused, setConversations }) {
-  const focused = useIsFocused();
-  const [foreground, foregroundChanged] = useState(AppState.currentState !== "background");
+export default function useChatReading({ conversation, viewer, active, setConversations }) {
   const [entry, setEntry] = useState(null);
   const [visible, setVisible] = useState(0);
   const [receipt, setReceipt] = useState(0);
@@ -24,14 +20,8 @@ export default function useChatReading({ conversation, viewer, paused, setConver
   const tail = history.reduce((max, m) => Math.max(max, Number(m.messageId) || 0), 0);
   const latest = useRef(tail);
   latest.current = tail;
-  const active = focused && foreground && !paused;
   const key = [viewer, conversationId, conversationType].join("-");
   const snapshot = entry?.key === key ? entry : null;
-
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", state => foregroundChanged(state === "active"));
-    return () => sub.remove();
-  }, []);
 
   useEffect(() => {
     setEntry(null);
