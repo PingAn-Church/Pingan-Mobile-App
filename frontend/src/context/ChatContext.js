@@ -15,6 +15,7 @@ import { getStompClient, subscribeToConversation } from "../service/WebSocketSer
 import { UserContext } from "./UserContext";
 import { mergeReactions } from "../utils/reactions";
 import { mergePoll } from "../utils/polls";
+import { mergeConversationList, mergeLatestHistory } from "../utils/chatHistory";
 
 export const ChatContext = createContext();
 
@@ -178,25 +179,9 @@ export const ChatProvider = ({ children }) => {
       });
 
       if (socialSessionKeyRef.current !== requestedSessionKey) return;
-      // History is loaded lazily per conversation (see ensureHistoryLoaded) —
-      // the list itself renders from the server-computed lastMessage/unreadCount,
-      // so app start costs ONE request instead of one per conversation, and a
-      // backend restart no longer triggers a reconnect stampede of history calls.
-      // A refresh keeps whatever history is already loaded in this session.
-      setConversations((prev) => {
-        const prevById = new Map(prev.map((c) => [String(c.conversationId), c]));
-        return fetched.map((conv) => {
-          const existing = prevById.get(String(conv.conversationId));
-          if (!existing?.historyLoaded) return conv;
-          return {
-            ...conv,
-            historyLoaded: true,
-            chatHistory: existing.chatHistory,
-            oldestCursor: existing.oldestCursor,
-            hasMoreHistory: existing.hasMoreHistory,
-          };
-        });
-      });
+      // The list supplies previews. Keep any full messages that have already
+      // arrived, even if the first history request has not finished yet.
+      setConversations(prev => mergeConversationList(fetched, prev));
     } catch (err) {
       console.error("❌ Failed to fetch conversations:", err);
     } finally {
@@ -231,19 +216,12 @@ export const ChatProvider = ({ children }) => {
     loadingHistoryRef.current.add(key);
     try {
       const page = await getChatHistory(conversationId, conversationType, null, 30);
-      const messages = page?.messages || [];
       let seeded = null;
       setConversations((prev) =>
         prev.map((c) => {
           if (String(c.conversationId) !== key) return c;
           if (c.historyLoaded) return c; // someone else won the race
-          seeded = {
-            ...c,
-            historyLoaded: true,
-            chatHistory: dedupeMessagesById([...messages, ...(c.chatHistory || [])]),
-            oldestCursor: page?.nextCursor ?? null,
-            hasMoreHistory: Boolean(page?.hasMore),
-          };
+          seeded = mergeLatestHistory(c, page, {});
           return seeded;
         })
       );
@@ -267,7 +245,7 @@ export const ChatProvider = ({ children }) => {
       const older = page?.messages || [];
       setConversations((prev) =>
         prev.map((c) =>
-          String(c.conversationId) === String(conversationId)
+          String(c.conversationId) === String(conversationId) && String(c.oldestCursor) === String(before)
             ? {
                 ...c,
                 chatHistory: dedupeMessagesById([...older, ...(c.chatHistory || [])]),
@@ -514,6 +492,7 @@ export const ChatProvider = ({ children }) => {
         enriched.oldestCursor = page?.nextCursor ?? null;
         enriched.hasMoreHistory = Boolean(page?.hasMore);
         enriched.historyLoaded = true;
+        enriched.syncedThroughId = enriched.chatHistory.at(-1)?.messageId ?? null;
       } catch (err) {
         console.error("❌ Failed to enrich chat history:", err);
         enriched.chatHistory = [];
