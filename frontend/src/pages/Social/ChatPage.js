@@ -1801,11 +1801,12 @@ export default function ChatPage({ route }) {
 
   const hasTarget = !!targetId && messages.some((item) => containsMessage(item, targetId));
   useEffect(() => {
-    if (!historySync.active || historySync.loading || !targetId || !conversation?.historyLoaded || !conversationType ||
+    if (!historySync.active || historySync.loading || (historySync.failed && !hasTarget) ||
+        !targetId || !conversation?.historyLoaded || !conversationType ||
         String(conversation.conversationId) !== String(conversationId) || anchorHandledRef.current === conversationId) return;
     anchorHandledRef.current = conversationId;
     setPendingJump(targetId);
-  }, [conversationId, targetId, conversation, conversationType, historySync.active, historySync.loading]);
+  }, [conversationId, targetId, conversation, conversationType, historySync.active, historySync.loading, historySync.failed, hasTarget]);
 
   useEffect(() => {
     if (!pendingJump) return;
