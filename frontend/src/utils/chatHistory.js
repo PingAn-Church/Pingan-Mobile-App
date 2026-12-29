@@ -6,7 +6,10 @@ export function mergeConversationList(fetched, previous) {
     const chat = cached.get(String(summary.conversationId));
     if (!chat) return summary;
     // A socket event can beat both the list response and the very first page.
-    const newer = Number(chat.lastMessage?.messageId) > Number(summary.lastMessage?.messageId ?? 0);
+    const newest = Number(chat.lastMessage?.messageId);
+    const newer = newest > Number(summary.lastMessage?.messageId ?? 0) &&
+      newest > Number(chat.syncedThroughId ?? 0) &&
+      chat.chatHistory?.some(row => Number(row.messageId) === newest);
     return {
       ...summary,
       ...(newer ? {
@@ -29,6 +32,7 @@ export function mergeLatestHistory(current, page, atRequest) {
   const before = byId(atRequest.chatHistory || []);
   const rows = byId(current.chatHistory || []);
   const first = Number(page.messages[0]?.messageId);
+  const last = page.messages[page.messages.length - 1]?.messageId ?? null;
   const overlap = page.hasMore && current.syncedThroughId >= first &&
     page.messages.some(m => Number(m.messageId) <= current.syncedThroughId && rows.has(String(m.messageId)));
 
@@ -51,18 +55,25 @@ export function mergeLatestHistory(current, page, atRequest) {
 
   const local = [];
   for (const [id, row] of rows) {
-    if (id.startsWith("local-")) local.push(row);
-    else if (!merged.has(id) && (!before.has(id) || (overlap && Number(id) < first))) {
-      merged.set(id, row);
+    if (id.startsWith("local-")) {
+      local.push(row);
+      continue;
     }
+    if (merged.has(id)) continue;
+    // A scroll-back request can also finish during the refresh. Its older
+    // rows belong only if the two REST windows actually connect.
+    const newerThanPage = Number(id) > Math.max(Number(last), Number(atRequest.syncedThroughId ?? 0));
+    const arrivedInFlight = !before.has(id) && Number(id) >= first;
+    if (newerThanPage || arrivedInFlight || (overlap && Number(id) < first)) merged.set(id, row);
   }
   const history = [...merged.values()].sort((a, b) => Number(a.messageId) - Number(b.messageId));
   return {
     ...current,
     historyLoaded: true,
-    syncedThroughId: page.messages.at(-1)?.messageId ?? null,
+    syncedThroughId: last,
     chatHistory: [...history, ...local],
-    lastMessage: local.at(-1) || history.at(-1) || null,
+    lastMessage: String(current.lastMessage?.messageId).startsWith("local-")
+      ? current.lastMessage : history[history.length - 1] || local[local.length - 1] || null,
     oldestCursor: overlap ? current.oldestCursor : page.nextCursor ?? null,
     hasMoreHistory: overlap ? current.hasMoreHistory : Boolean(page.hasMore),
   };

@@ -457,7 +457,7 @@ export const ChatProvider = ({ children }) => {
         enriched.oldestCursor = page?.nextCursor ?? null;
         enriched.hasMoreHistory = Boolean(page?.hasMore);
         enriched.historyLoaded = true;
-        enriched.syncedThroughId = enriched.chatHistory.at(-1)?.messageId ?? null;
+        enriched.syncedThroughId = enriched.chatHistory[enriched.chatHistory.length - 1]?.messageId ?? null;
       } catch (err) {
         console.error("❌ Failed to enrich chat history:", err);
         enriched.chatHistory = [];

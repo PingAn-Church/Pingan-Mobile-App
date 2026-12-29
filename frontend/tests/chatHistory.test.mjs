@@ -34,8 +34,30 @@ test("an older list response cannot erase live rows while the first page is load
   const [merged] = mergeConversationList([{ ...chat, lastMessage: message(5) }], [live]);
   assert.equal(merged.lastMessage.messageId, 8);
   assert.deepEqual(ids(merged), [8]);
-  const synced = mergeLatestHistory(merged, page([4, 5]), chat);
+  const synced = mergeLatestHistory(merged, page([4, 5]), merged);
   assert.deepEqual(ids(synced), [4, 5, 8]);
+});
+
+test("a concurrent scroll-back response cannot reattach disconnected history", () => {
+  const cached = seed([10, 11], true);
+  const current = { ...cached, chatHistory: [message(9), ...cached.chatHistory], oldestCursor: 9 };
+  const synced = mergeLatestHistory(current, page([101, 102], true), cached);
+  assert.deepEqual(ids(synced), [101, 102]);
+  assert.equal(synced.oldestCursor, 101);
+});
+
+test("out-of-order live commits survive a pending snapshot with a higher last ID", () => {
+  const cached = seed([10]);
+  const current = { ...cached, chatHistory: [...cached.chatHistory, message(12)] };
+  const synced = mergeLatestHistory(current, page([10, 11, 13]), cached);
+  assert.deepEqual(ids(synced), [10, 11, 12, 13]);
+});
+
+test("an authoritative deletion clears a previously synced preview and timeline", () => {
+  const cached = seed([9]);
+  const [refreshed] = mergeConversationList([{ ...chat, lastMessage: null }], [cached]);
+  assert.equal(refreshed.lastMessage, null);
+  assert.deepEqual(ids(mergeLatestHistory(refreshed, page([]), refreshed)), []);
 });
 
 test("refresh keeps concurrent socket changes, local sends, retries and server recalls without duplicates", () => {
