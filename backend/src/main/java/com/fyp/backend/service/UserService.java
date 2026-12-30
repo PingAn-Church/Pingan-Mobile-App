@@ -134,6 +134,8 @@ public class UserService {
                         cb.like(cb.lower(root.get("firstName")), like),
                         cb.like(cb.lower(root.get("lastName")), like),
                         cb.like(cb.lower(cb.concat(cb.concat(root.get("firstName"), " "), root.get("lastName"))), like),
+                        cb.like(cb.lower(cb.concat(cb.concat(root.get("lastName"), " "), root.get("firstName"))), like),
+                        cb.like(cb.lower(cb.concat(root.get("lastName"), root.get("firstName"))), like),
                         cb.like(cb.lower(root.get("email")), like));
 
                 try {

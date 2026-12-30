@@ -2735,27 +2735,27 @@ export default function ChatPage({ route }) {
     return rows;
   }, [filteredSidebarConversations, sidebarSearchQuery, language]);
 
-  const filteredNewChatUsers = useMemo(() => {
-    const query = String(newChatSearchQuery || "").trim().toLowerCase();
+  const filterNewChatUsers = useCallback((term) => {
+    const query = String(term || "").trim().toLowerCase();
     if (!query) return newChatUsers;
 
-    return newChatUsers.filter((item) => {
-      const fullName = `${item?.firstName || ""} ${item?.lastName || ""}`.trim().toLowerCase();
-      const email = String(item?.email || "").toLowerCase();
-      return fullName.includes(query) || email.includes(query);
+    return newChatUsers.filter(({ firstName, lastName }) => {
+      const given = firstName?.trim() || "";
+      const family = lastName?.trim() || "";
+      return [`${given} ${family}`, `${family} ${given}`, family + given].some((name) =>
+        name.toLowerCase().includes(query)
+      );
     });
-  }, [newChatSearchQuery, newChatUsers]);
+  }, [newChatUsers]);
 
-  const filteredNewGroupUsers = useMemo(() => {
-    const query = String(newGroupSearchQuery || "").trim().toLowerCase();
-    if (!query) return newChatUsers;
-
-    return newChatUsers.filter((item) => {
-      const fullName = `${item?.firstName || ""} ${item?.lastName || ""}`.trim().toLowerCase();
-      const email = String(item?.email || "").toLowerCase();
-      return fullName.includes(query) || email.includes(query);
-    });
-  }, [newGroupSearchQuery, newChatUsers]);
+  const filteredNewChatUsers = useMemo(
+    () => filterNewChatUsers(newChatSearchQuery),
+    [filterNewChatUsers, newChatSearchQuery]
+  );
+  const filteredNewGroupUsers = useMemo(
+    () => filterNewChatUsers(newGroupSearchQuery),
+    [filterNewChatUsers, newGroupSearchQuery]
+  );
 
   const loadWebNewChatUsers = useCallback(async (term = "") => {
     try {
