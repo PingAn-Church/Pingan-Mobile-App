@@ -37,7 +37,7 @@ import { changePassword } from "../../service/AuthService";
 import { LanguageContext } from "../../context/LanguageContext";
 import { useFocusEffect } from "@react-navigation/native";
 import i18n from "../../../i18n";
-import { formatName } from "../../utils/formatName";
+import { formatUserName } from "../../utils/formatName";
 import { showAlert } from "../../utils/showAlert";
 import AppUpdateStatusIcon from "../../components/AppUpdateStatusIcon";
 import TermsModal, { TERMS_COPY } from "../../components/TermsAndConditions";
@@ -46,15 +46,19 @@ import { parseServerDate } from "../../utils/serverDate";
 export default function ProfilePage() {
   const { user, setUser, logout } = useContext(UserContext);
   const navigation = useNavigation();
-  const [userDetails, setUserDetails] = useState([]);
-  const [profileImage, setProfileImage] = useState(null);
-  const [email, setEmail] = useState("");
+  const [profile, setProfile] = useState(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
   const { language, toggleLanguage } = useContext(LanguageContext);
   const { handleDeactivatePushToken } = useNotification();
   const { newMemberCount } = useAdminAlerts();
   const termsCopy = TERMS_COPY[language] || TERMS_COPY.en;
+  const details = profile?.id === user?.id ? profile : null;
+  const { profileImage, email } = details || {};
+  const userDetails = details ? [
+    { icon: "person-outline", label: "name", value: formatUserName(details, language) },
+    { icon: "cake", label: "birthday", value: details.birthday },
+  ] : [];
 
   const { width, fontScale } = useWindowDimensions();
   const isWideScreen = width >= 768;
@@ -69,38 +73,15 @@ export default function ProfilePage() {
     useCallback(() => {
       if (!user?.id) return;
 
-      const fetchUserData = async () => {
-        try {
-          const data = await getUserById(user.id);
-          // Kept as the stored object path rather than a signed URL: this screen
-          // reloads on every focus, and a fresh signature each time would make the
-          // same avatar look like a new picture and be downloaded again.
-          setProfileImage(data.profileImage || null);
-          // Shown under the avatar rather than as a detail row: it's the login
-          // identity, not something the user edits here.
-          setEmail(data.email || "");
-
-          setUserDetails([
-            {
-              key: "1",
-              icon: "person-outline",
-              label: "name",
-              value: formatName(data.firstName, data.lastName),
-            },
-            {
-              key: "2",
-              icon: "cake",
-              label: "birthday",
-              value: data.birthday,
-            },
-          ]);
-        } catch (error) {
-          console.error("Error fetching user data:", error);
-        }
-      };
-
-      fetchUserData();
-    }, [user])
+      let active = true;
+      getUserById(user.id)
+        .then((data) => {
+          // Keep the name parts so a language switch needs no network request.
+          if (active) setProfile({ ...data, id: user.id });
+        })
+        .catch((error) => console.error("Error fetching user data:", error));
+      return () => { active = false; };
+    }, [user?.id])
   );
 
   const tools = [

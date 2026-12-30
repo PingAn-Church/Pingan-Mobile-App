@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useContext } from "react";
+import { LanguageContext } from "../context/LanguageContext";
 import { View, Text, StyleSheet } from "react-native";
 import { formatName } from "../utils/formatName";
 
@@ -24,6 +25,7 @@ export default function UserIdentity({
   containerStyle,
   showEmail = true,
 }) {
+  const { language } = useContext(LanguageContext);
   const firstName = user?.firstName ?? "";
   const lastName = user?.lastName ?? "";
   const email = typeof user?.email === "string" ? user.email.trim() : "";
@@ -31,7 +33,7 @@ export default function UserIdentity({
   return (
     <View style={[styles.container, containerStyle]}>
       <Text style={[styles.name, nameStyle]} numberOfLines={1}>
-        {formatName(firstName, lastName)}
+        {formatName(firstName, lastName, language)}
         {suffix}
       </Text>
       {showEmail && email ? (
