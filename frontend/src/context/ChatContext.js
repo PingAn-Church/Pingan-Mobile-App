@@ -96,7 +96,7 @@ export const ChatProvider = ({ children }) => {
     const key = String(conversationId ?? "");
     if (!key) return;
     const value = draft.text || "";
-    // Keep the original text entry readable by clients before 1.3.2.
+    // Keep the original text entry readable by clients without draft metadata.
     const metaKey = "meta:" + key;
     setDrafts(prev => {
       const next = { ...prev };
