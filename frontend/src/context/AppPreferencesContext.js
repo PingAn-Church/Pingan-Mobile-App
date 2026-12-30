@@ -8,6 +8,7 @@ const defaults = {
   showDailyVerse: true,
   autoPlayAnnouncements: true,
   showContinueLearning: true,
+  autoPlayVoice: true,
 };
 
 const AppPreferencesContext = createContext(null);

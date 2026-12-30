@@ -390,6 +390,8 @@
   "localAccountPreferences": "These switches apply to your account on this device. Storage is shared across accounts.",
   "localGuestPreferences": "These switches apply only to guests on this device.",
   "savePreferenceFailed": "Couldn’t save this setting. Please try again.",
+  "autoPlayVoice": "Play consecutive voice messages",
+  "autoPlayVoiceHint": "Automatically play the next voice message when it immediately follows the current one.",
   "storage": "Storage",
   "storageDescription": "Cached photos and voice messages load instantly and don't re-download. When the limit is reached, the least-recently-used items are removed automatically.",
   "storageUsedLabel": "Used",

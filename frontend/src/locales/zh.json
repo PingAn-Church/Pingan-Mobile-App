@@ -390,6 +390,8 @@
   "localAccountPreferences": "开关仅对本机当前账号生效。存储空间由本机所有账号共用。",
   "localGuestPreferences": "开关仅对本机的访客模式生效。",
   "savePreferenceFailed": "设置保存失败，请重试。",
+  "autoPlayVoice": "连续播放语音消息",
+  "autoPlayVoiceHint": "当前语音播完后，自动播放紧接着的下一条语音。",
   "storage": "存储空间",
   "storageDescription": "已缓存的图片和语音消息可即时加载且无需重新下载。达到上限时，会自动清除最久未使用的内容。",
   "storageUsedLabel": "已使用",

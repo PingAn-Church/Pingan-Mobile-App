@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { getConversationDownloadUrl } from "../../service/OSSService";
 import { getLocalUri as getCachedMedia } from "../../service/MediaCacheService";
 
+import { useAppPreferences } from "../../context/AppPreferencesContext";
 import { useIsFocused } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import i18n from "../../../i18n";
@@ -19,6 +20,8 @@ export function pauseChatAudio() {
 
 const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false, viewerId, messageId, nextVoiceId }) => {
   const focused = useIsFocused();
+  const { preferences } = useAppPreferences();
+  const autoPlay = preferences?.autoPlayVoice;
   const [rate, setRate] = useState(1);
   const [unheard, setUnheard] = useState(false);
   const width = useRef(1);
@@ -139,8 +142,8 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false, viewerI
   useEffect(() => {
     if (!status.didJustFinish || active !== player) return;
     active = null;
-    if (nextVoiceId && focused) mounted.get(key + nextVoiceId)?.current(rate);
-  }, [status.didJustFinish, player, focused, key, nextVoiceId, rate]);
+    if (autoPlay && nextVoiceId && focused) mounted.get(key + nextVoiceId)?.current(rate);
+  }, [status.didJustFinish, player, focused, autoPlay, key, nextVoiceId, rate]);
 
   const changeRate = () => {
     const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;

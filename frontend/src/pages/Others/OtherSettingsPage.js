@@ -61,6 +61,15 @@ export default function OtherSettingsPage({ navigation }) {
             icon="school" color="#147963" divider />
         )}
       </View>
+      {user?.verifiedUser && (
+        <>
+          <Text style={styles.heading}>{i18n.t("Chats")}</Text>
+          <View style={styles.group}>
+            <PreferenceRow name="autoPlayVoice" title="autoPlayVoice" hint="autoPlayVoiceHint"
+              icon="graphic-eq" color="#7555ad" />
+          </View>
+        </>
+      )}
       <Text style={styles.heading}>{i18n.t("thisDevice")}</Text>
       <Pressable
         onPress={() => navigation.navigate("StorageSettings")}
