@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fyp.backend.model.Certificate;
 import com.fyp.backend.model.Course;
+import com.fyp.backend.dto.NameParts;
 import com.fyp.backend.model.User;
 import com.fyp.backend.repository.CertificateRepository;
 import com.fyp.backend.repository.CourseRepository;
@@ -42,7 +43,7 @@ public class CertificateService {
             cert.setCertificateNumber(generateNumber(courseId, userId));
             cert.setMetadata(writeMetadata(
                     course == null ? "Course" : course.getTitle(),
-                    displayName(user)));
+                    user));
             return certificateRepository.save(cert);
         });
     }
@@ -56,8 +57,16 @@ public class CertificateService {
 
     public List<Map<String, Object>> getCertificates(Long userId) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Certificate c : certificateRepository.findByUserIdOrderByIssuedAtDesc(userId)) {
+        List<Certificate> certificates = certificateRepository.findByUserIdOrderByIssuedAtDesc(userId);
+        for (Certificate c : certificates) {
             out.add(toMap(c));
+        }
+        if (out.stream().anyMatch(row -> !row.containsKey("user_name_parts"))) {
+            userRepository.findById(userId).ifPresent(owner -> out.forEach(row -> {
+                if (!row.containsKey("user_name_parts") && row.get("user_name") instanceof String savedName) {
+                    row.put("user_name_parts", NameParts.matching(owner, savedName));
+                }
+            }));
         }
         return out;
     }
@@ -72,6 +81,7 @@ public class CertificateService {
         m.put("issued_at", c.getIssuedAt());
         m.put("course_title", meta.getOrDefault("courseTitle", "Course"));
         m.put("user_name", meta.getOrDefault("userName", ""));
+        if (meta.containsKey("userNameParts")) m.put("user_name_parts", meta.get("userNameParts"));
         return m;
     }
 
@@ -87,11 +97,13 @@ public class CertificateService {
         return name.isEmpty() ? (u.getEmail() == null ? "" : u.getEmail()) : name;
     }
 
-    private String writeMetadata(String courseTitle, String userName) {
+    private String writeMetadata(String courseTitle, User user) {
         try {
-            return objectMapper.writeValueAsString(Map.of(
-                    "courseTitle", courseTitle == null ? "" : courseTitle,
-                    "userName", userName == null ? "" : userName));
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("courseTitle", courseTitle == null ? "" : courseTitle);
+            metadata.put("userName", displayName(user));
+            metadata.put("userNameParts", NameParts.from(user));
+            return objectMapper.writeValueAsString(metadata);
         } catch (Exception e) {
             return "{}";
         }

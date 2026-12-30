@@ -1,3 +1,4 @@
+import type { NameParts } from "../types";
 import apiService from "./apiService";
 
 const str = (v: any, d = ""): string => (v == null ? d : String(v));
@@ -21,6 +22,7 @@ export interface PendingAttempt {
   courseId: string;
   courseTitle: string;
   studentName: string;
+  studentNameParts?: NameParts | null;
   attemptNumber: number;
   submittedAt: string | null;
   questions: PendingQuestion[];
@@ -59,6 +61,7 @@ export const getPendingGrading = async ({
     courseId: str(a.course_id),
     courseTitle: str(a.course_title, "Course"),
     studentName: str(a.student_name, "Learner"),
+    studentNameParts: a.student_name_parts,
     attemptNumber: num(a.attempt_number, 1),
     submittedAt: a.submitted_at ?? null,
     questions: (Array.isArray(a.questions) ? a.questions : []).map((q: any) => ({

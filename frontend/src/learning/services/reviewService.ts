@@ -1,3 +1,4 @@
+import type { NameParts } from "../types";
 import apiService from "./apiService";
 
 export interface CourseReview {
@@ -6,6 +7,7 @@ export interface CourseReview {
   review: string;
   isAnonymous: boolean;
   reviewerName: string;
+  reviewerNameParts?: NameParts | null;
   reviewerAvatar: string | null;
   createdAt: string | null;
   instructorReply?: string | null;
@@ -36,6 +38,7 @@ const mapReview = (r: any): CourseReview => ({
   review: String(r.review ?? ""),
   isAnonymous: !!r.isAnonymous,
   reviewerName: String(r.reviewerName ?? "Anonymous"),
+  reviewerNameParts: r.isAnonymous ? null : { firstName: r.reviewerFirstName, lastName: r.reviewerLastName },
   reviewerAvatar: r.reviewerAvatar ?? null,
   createdAt: r.createdAt ?? null,
   instructorReply: r.instructorReply ?? null,

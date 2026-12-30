@@ -29,7 +29,7 @@ import { confirmAction } from "../../utils/confirmAction";
 import { reportContent, REPORT_TYPE_COURSE_REVIEW } from "../../service/ReportService";
 import { LanguageContext } from "../../context/LanguageContext";
 import i18n from "../../../i18n";
-import { formatName } from "../../utils/formatName";
+import PersonName from "@/components/PersonName";
 import { subscribeModerationEvents } from "../../service/ModerationEventService";
 import RichText from "../../components/RichText";
 
@@ -378,8 +378,7 @@ export default function CourseDetailScreen() {
       <View style={[styles.review, styles.reviewListItem]}>
         <View style={styles.reviewTop}>
           <Text style={styles.reviewer}>
-            {formatName((r as any).reviewerFirstName, (r as any).reviewerLastName) ||
-              r.reviewerName}
+            <PersonName parts={r.reviewerNameParts} fallback={r.reviewerName} />
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             {[1, 2, 3, 4, 5].map((s) => (

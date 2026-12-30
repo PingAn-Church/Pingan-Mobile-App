@@ -22,6 +22,7 @@ import com.fyp.backend.model.Course;
 import com.fyp.backend.model.CourseQuiz;
 import com.fyp.backend.model.QuizAttempt;
 import com.fyp.backend.model.QuizQuestion;
+import com.fyp.backend.dto.NameParts;
 import com.fyp.backend.model.User;
 import com.fyp.backend.repository.CourseQuizRepository;
 import com.fyp.backend.repository.CourseRepository;
@@ -397,7 +398,9 @@ public class QuizService {
             m.put("quiz_title", quiz.getTitle());
             m.put("course_id", String.valueOf(course.getId()));
             m.put("course_title", course.getTitle());
-            m.put("student_name", studentName(students.get(attempt.getUserId())));
+            User student = students.get(attempt.getUserId());
+            m.put("student_name", studentName(student));
+            m.put("student_name_parts", NameParts.from(student));
             m.put("attempt_number", attempt.getAttemptNumber());
             m.put("submitted_at", attempt.getCompletedAt() == null ? null : attempt.getCompletedAt().toString());
             m.put("questions", pendingQuestions);

@@ -1,3 +1,4 @@
+import PersonName from "@/components/PersonName";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
@@ -104,7 +105,7 @@ function AttemptCard({ item, onGraded }: { item: PendingAttempt; onGraded: () =>
         {item.quizTitle}
       </Text>
       <Text style={styles.cardMeta}>
-        {item.courseTitle} • {item.studentName} • {i18n.t("attemptN", { n: item.attemptNumber })}
+        {item.courseTitle} • <PersonName parts={item.studentNameParts} fallback={item.studentName} /> • {i18n.t("attemptN", { n: item.attemptNumber })}
         {submitted ? ` • ${submitted}` : ""}
       </Text>
       {item.questions.map((q) => (

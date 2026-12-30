@@ -1,3 +1,4 @@
+import PersonName from "@/components/PersonName";
 import React, { useEffect } from "react";
 import { ScrollView, View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,7 +32,7 @@ export default function CertificateViewerScreen() {
         <Ionicons name="ribbon" size={56} color={Colors.starGold} />
         <Text style={styles.kicker}>{i18n.t("certificateOfCompletion")}</Text>
         <Text style={styles.label}>{i18n.t("certifiesThat")}</Text>
-        <Text style={styles.name}>{cert.userName || i18n.t("learner")}</Text>
+        <Text style={styles.name}><PersonName parts={cert.userNameParts} fallback={cert.userName || i18n.t("learner")} /></Text>
         <Text style={styles.label}>{i18n.t("hasCompleted")}</Text>
         <Text style={styles.course}>{cert.courseTitle}</Text>
         {!!issued && <Text style={styles.date}>{i18n.t("issuedOn", { date: issued })}</Text>}
