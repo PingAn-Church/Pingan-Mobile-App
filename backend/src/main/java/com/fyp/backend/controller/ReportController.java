@@ -106,7 +106,7 @@ public class ReportController {
         int safeSize = Pagination.clampSize(size);
 
         try {
-            Page<MessageReport> result = messageReportService.getReports(
+            Page<ReportDto> result = messageReportService.getReports(
                     status,
                     parseTimestampParam(from, false),
                     parseTimestampParam(to, true),
@@ -120,7 +120,7 @@ public class ReportController {
 
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("success", true);
-            body.put("data", result.getContent().stream().map(ReportDto::from).toList());
+            body.put("data", result.getContent());
             body.put("pagination", pagination);
             return ResponseEntity.ok(body);
         } catch (IllegalArgumentException e) {

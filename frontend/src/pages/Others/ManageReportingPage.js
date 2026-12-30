@@ -14,6 +14,7 @@ import { getConversationDownloadUrl } from "../../service/OSSService";
 import VoicePlayer from "../../components/Chat/VoicePlayer";
 import { confirmAction } from "../../utils/confirmAction";
 import { showAlert } from "../../utils/showAlert";
+import { formatUserName } from "../../utils/formatName";
 import { LanguageContext } from "../../context/LanguageContext";
 import i18n from "../../../i18n";
 import { parseServerDate } from "../../utils/serverDate";
@@ -237,7 +238,7 @@ export default function ManageReportingPage() {
           <View style={styles.cardHeaderLeft}>
             <Ionicons name={contentTypeIcon(item)} size={20} color="#4B5563" />
             <Text style={styles.senderName}>
-              {i18n.t("messageSender")}: {item.senderName || "-"}
+              {i18n.t("messageSender")}: {formatUserName(item.senderNameParts, language) || item.senderName || "-"}
             </Text>
           </View>
           <Text style={[styles.statusChip, pending ? styles.statusPending : styles.statusResolved]}>
@@ -252,7 +253,7 @@ export default function ManageReportingPage() {
         </View>
 
         <Text style={styles.metaText}>
-          {i18n.t("reportedBy")}: {item.reporterName || "-"} - {formatDateTime(item.reportedAt)}
+          {i18n.t("reportedBy")}: {formatUserName(item.reporterNameParts, language) || item.reporterName || "-"} - {formatDateTime(item.reportedAt)}
         </Text>
 
         {pending ? (
@@ -266,7 +267,7 @@ export default function ManageReportingPage() {
           </View>
         ) : (
           <Text style={styles.resolutionText}>
-            {resolutionLabel(item.resolution)} - {i18n.t("resolvedBy")}: {item.resolvedByName || "-"} -{" "}
+            {resolutionLabel(item.resolution)} - {i18n.t("resolvedBy")}: {formatUserName(item.resolvedByNameParts, language) || item.resolvedByName || "-"} -{" "}
             {formatDateTime(item.resolvedAt)}
           </Text>
         )}

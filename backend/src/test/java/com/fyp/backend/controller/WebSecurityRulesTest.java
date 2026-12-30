@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.fyp.backend.config.security.JwtAuthenticationFilter;
 import com.fyp.backend.config.security.SpringSecurityConfig;
 import com.fyp.backend.dto.AppReleaseDto;
+import com.fyp.backend.dto.ReportDto;
 import com.fyp.backend.model.MessageReport;
 import com.fyp.backend.dto.ReportResolutionDto;
 import com.fyp.backend.model.User;
@@ -388,7 +389,7 @@ class WebSecurityRulesTest {
     @WithMockUser(roles = "ADMIN")
     void reportQueueIsAllowedForAdmin() throws Exception {
         when(messageReportService.getReports(any(), any(), any(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(new MessageReport()), PageRequest.of(0, 50), 1));
+                .thenReturn(new PageImpl<>(List.of(ReportDto.from(new MessageReport())), PageRequest.of(0, 50), 1));
 
         mockMvc.perform(get("/api/reports")
                         .param("status", "PENDING")
