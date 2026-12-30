@@ -18,6 +18,7 @@ export interface LearningCourse {
   title: string;
   description: string;
   instructorName: string;
+  instructorNameParts?: NameParts | null;
   categoryName: string;
   categoryColor?: string | null;
   durationHours: number;

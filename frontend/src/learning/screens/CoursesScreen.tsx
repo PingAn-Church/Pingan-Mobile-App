@@ -1,3 +1,4 @@
+import PersonName from "@/components/PersonName";
 import React, { useContext, useMemo, useState } from "react";
 import {
   View,
@@ -43,7 +44,7 @@ export function CourseCard({
           {course.title}
         </Text>
         <Text style={styles.cardInstructor} numberOfLines={1}>
-          {course.instructorName}
+          <PersonName parts={course.instructorNameParts} fallback={course.instructorName} />
         </Text>
         <View style={styles.cardMetaRow}>
           <Ionicons name="star" size={14} color={Colors.starGold} />

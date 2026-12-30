@@ -93,15 +93,11 @@ public class EnrollmentService {
                 .map(CourseEnrollment::getCourseId)
                 .collect(java.util.stream.Collectors.toList());
 
-        Map<Long, Course> coursesById = new HashMap<>();
-        Map<Long, Long> sectionTotals = new HashMap<>();
+        Map<Long, Map<String, Object>> summaries = courseService.courseSummariesById(courseIds);
         Map<Long, Long> completedSections = new HashMap<>();
         Map<Long, Long> completedVideos = new HashMap<>();
         java.util.Set<Long> wishlisted = new java.util.HashSet<>();
         if (!courseIds.isEmpty()) {
-            courseRepository.findAllById(courseIds).forEach(c -> coursesById.put(c.getId(), c));
-            sectionRepository.countByCourseIds(courseIds)
-                    .forEach(row -> sectionTotals.put((Long) row[0], (Long) row[1]));
             moduleProgressRepository.countCompletedByUserIdAndCourseIds(userId, courseIds)
                     .forEach(row -> completedSections.put((Long) row[0], (Long) row[1]));
             videoProgressRepository.countCompletedByUserIdAndCourseIds(userId, courseIds)
@@ -115,17 +111,14 @@ public class EnrollmentService {
         int watchMinutes = 0;
 
         for (CourseEnrollment e : enrollments) {
-            Course course = coursesById.get(e.getCourseId());
-            if (course == null) continue;
-
-            Map<String, Object> m = courseService.courseSummaryMap(course);
+            Map<String, Object> m = summaries.get(e.getCourseId());
+            if (m == null) continue;
             m.put("enrollment_id", String.valueOf(e.getId()));
             m.put("course_id", String.valueOf(e.getCourseId()));
             m.put("progress_percentage", e.getProgressPercentage());
             m.put("is_completed", e.isCompleted());
             m.put("total_watch_time_minutes", e.getTotalWatchTimeMinutes());
             m.put("last_activity_at", e.getLastActivityAt());
-            m.put("total_sections", sectionTotals.getOrDefault(e.getCourseId(), 0L));
             m.put("completed_sections", completedSections.getOrDefault(e.getCourseId(), 0L));
             m.put("completed_videos", completedVideos.getOrDefault(e.getCourseId(), 0L));
             m.put("is_in_wishlist", wishlisted.contains(e.getCourseId()));
@@ -243,12 +236,13 @@ public class EnrollmentService {
 
     public List<Map<String, Object>> getWishlist(Long userId) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (CourseWishlist w : wishlistRepository.findByUserId(userId)) {
-            courseRepository.findById(w.getCourseId()).ifPresent(c -> {
-                Map<String, Object> m = courseService.courseSummaryMap(c);
-                m.put("is_in_wishlist", true);
-                out.add(m);
-            });
+        List<Long> ids = wishlistRepository.findByUserId(userId).stream().map(CourseWishlist::getCourseId).toList();
+        Map<Long, Map<String, Object>> summaries = courseService.courseSummariesById(ids);
+        for (Long id : ids) {
+            Map<String, Object> m = summaries.get(id);
+            if (m == null) continue;
+            m.put("is_in_wishlist", true);
+            out.add(m);
         }
         return out;
     }

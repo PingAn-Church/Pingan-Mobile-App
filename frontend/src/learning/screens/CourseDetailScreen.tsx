@@ -237,7 +237,7 @@ export default function CourseDetailScreen() {
           <Text style={styles.categoryPillText}>{data.categoryName}</Text>
         </View>
         <Text style={styles.title}>{data.title}</Text>
-        <Text style={styles.instructor}>{i18n.t("byInstructor")} {data.instructorName}</Text>
+        <Text style={styles.instructor}>{i18n.t("byInstructor")} <PersonName parts={data.instructorNameParts} fallback={data.instructorName} /></Text>
 
         <View style={styles.metaRow}>
           <Ionicons name="star" size={16} color={Colors.starGold} />

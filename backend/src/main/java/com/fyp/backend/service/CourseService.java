@@ -19,6 +19,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import com.fyp.backend.dto.NameParts;
 import com.fyp.backend.exception.ApiException;
 import com.fyp.backend.util.Pagination;
 import com.fyp.backend.model.Category;
@@ -43,6 +44,7 @@ import com.fyp.backend.repository.CourseVideoRepository;
 import com.fyp.backend.repository.CourseWishlistRepository;
 import com.fyp.backend.repository.QuizAttemptRepository;
 import com.fyp.backend.repository.ResourceProgressRepository;
+import com.fyp.backend.repository.UserRepository;
 import com.fyp.backend.repository.UserVideoProgressRepository;
 
 import jakarta.persistence.criteria.Predicate;
@@ -55,6 +57,7 @@ import jakarta.persistence.criteria.Predicate;
 public class CourseService {
 
     @Autowired private CourseRepository courseRepository;
+    @Autowired private UserRepository userRepository;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private CourseSectionRepository sectionRepository;
     @Autowired private CourseVideoRepository videoRepository;
@@ -375,33 +378,19 @@ public class CourseService {
      *        description text (cards don't render it), trimming the payload.
      */
     public Map<String, Object> courseSummaryMap(Course course, boolean includeDescription) {
-        Category category = course.getCategoryId() == null ? null
-                : categoryRepository.findById(course.getCategoryId()).orElse(null);
+        return courseSummaryMaps(List.of(course), includeDescription).get(0);
+    }
 
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("id", String.valueOf(course.getId()));
-        m.put("title", course.getTitle());
-        if (includeDescription) {
-            m.put("description", course.getDescription());
+    // Enrollment and wishlist pages share the same batched name and count lookups.
+    Map<Long, Map<String, Object>> courseSummariesById(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        List<Course> courses = courseRepository.findAllById(ids);
+        List<Map<String, Object>> summaries = courseSummaryMaps(courses, true);
+        Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (int i = 0; i < courses.size(); i++) {
+            byId.put(courses.get(i).getId(), summaries.get(i));
         }
-        m.put("instructor_name", course.getInstructorName());
-        m.put("instructor_id", course.getInstructorId() == null ? null : String.valueOf(course.getInstructorId()));
-        m.put("category_id", course.getCategoryId() == null ? null : String.valueOf(course.getCategoryId()));
-        m.put("category_name", category != null ? category.getName() : "General");
-        m.put("category_color", category != null ? category.getColor() : null);
-        m.put("duration_hours", course.getDurationHours());
-        m.put("rating", course.getRating());
-        m.put("total_ratings", course.getTotalRatings());
-        m.put("thumbnail_url", course.getThumbnailUrl());
-        m.put("tags", splitTags(course.getTags()));
-        m.put("student_count", course.getStudentCount());
-        m.put("is_published", course.isPublished());
-        m.put("total_sections", sectionRepository.countByCourseId(course.getId()));
-        m.put("total_videos", videoRepository.countByCourseId(course.getId()));
-        m.put("total_quizzes", quizRepository.countByCourseId(course.getId()));
-        m.put("created_at", course.getCreatedAt());
-        m.put("updated_at", course.getUpdatedAt());
-        return m;
+        return byId;
     }
 
     private List<Map<String, Object>> courseSummaryMaps(List<Course> courses, boolean includeDescription) {
@@ -414,6 +403,12 @@ public class CourseService {
                 .distinct()
                 .collect(Collectors.toList());
 
+        List<Long> instructorIds = courses.stream().map(Course::getInstructorId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, User> instructors = new LinkedHashMap<>();
+        if (!instructorIds.isEmpty()) {
+            userRepository.findAllById(instructorIds).forEach(user -> instructors.put(user.getId(), user));
+        }
         Map<Long, Category> categories = categoryRepository.findAllById(categoryIds).stream()
                 .collect(Collectors.toMap(Category::getId, c -> c));
         Map<Long, Long> sectionCounts = countMap(sectionRepository.countByCourseIds(courseIds));
@@ -424,6 +419,7 @@ public class CourseService {
                 .map(course -> courseSummaryMap(
                         course,
                         includeDescription,
+                        instructors.get(course.getInstructorId()),
                         categories.get(course.getCategoryId()),
                         sectionCounts.getOrDefault(course.getId(), 0L),
                         videoCounts.getOrDefault(course.getId(), 0L),
@@ -431,7 +427,8 @@ public class CourseService {
                 .collect(Collectors.toList());
     }
 
-    private Map<String, Object> courseSummaryMap(Course course, boolean includeDescription, Category category,
+    private Map<String, Object> courseSummaryMap(Course course, boolean includeDescription,
+            User instructor, Category category,
             long sectionCount, long videoCount, long quizCount) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", String.valueOf(course.getId()));
@@ -440,6 +437,7 @@ public class CourseService {
             m.put("description", course.getDescription());
         }
         m.put("instructor_name", course.getInstructorName());
+        m.put("instructor_name_parts", NameParts.matching(instructor, course.getInstructorName()));
         m.put("instructor_id", course.getInstructorId() == null ? null : String.valueOf(course.getInstructorId()));
         m.put("category_id", course.getCategoryId() == null ? null : String.valueOf(course.getCategoryId()));
         m.put("category_name", category != null ? category.getName() : "General");

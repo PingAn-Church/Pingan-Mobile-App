@@ -1,3 +1,4 @@
+import PersonName from "@/components/PersonName";
 import React from "react";
 import { Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
@@ -12,7 +13,7 @@ export default function CourseManagementScreen() {
     <CourseDirectory load={getAllCoursesAdmin} renderCard={(item) => (
       <View style={ui.card}>
         <CourseTitle title={item.title} isPublished={item.isPublished} />
-        <Text style={ui.meta}>{item.categoryName} · {item.instructorName}</Text>
+        <Text style={ui.meta}>{item.categoryName} · <PersonName parts={item.instructorNameParts} fallback={item.instructorName} /></Text>
         <Text style={ui.meta}>{item.totalSections} {i18n.t("modules")} · {item.totalVideos} {i18n.t("videos")}</Text>
         <View style={ui.row}>
           <Action label={i18n.t("edit")} icon="create-outline" tone="primary"
