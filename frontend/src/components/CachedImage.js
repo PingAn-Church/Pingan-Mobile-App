@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image } from "react-native";
+import { Image, View } from "react-native";
 import { resolvePresignedAssetUrl } from "../service/OSSService";
 import {
   getLocalUri as getCachedMedia,
@@ -108,5 +108,16 @@ export default function CachedImage({
   }, [resolvedUri]);
 
   const source = resolvedUri ? { uri: resolvedUri } : fallbackSource;
-  return <Image source={source} style={style} {...rest} />;
+  // Android loads a transparent 1×1 bitmap for a null source. Keep the layout
+  // without firing an onLoad for that placeholder while the cache is cold.
+  if (!source) return <View style={style} />;
+  return (
+    <Image
+      key={resolvedUri || "fallback"}
+      source={source}
+      style={style}
+      {...rest}
+      onLoad={resolvedUri ? rest.onLoad : undefined}
+    />
+  );
 }

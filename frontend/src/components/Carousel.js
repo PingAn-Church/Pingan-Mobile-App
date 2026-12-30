@@ -12,49 +12,40 @@ import { Linking } from "react-native";
 import i18n from "../../i18n";
 import { showAlert } from "../utils/showAlert";
 import CachedImage from "./CachedImage";
+import { fittedImageFrame, naturalSizeFromLoadEvent } from "../utils/imageNaturalSize";
 
 const AUTO_SCROLL_INTERVAL = 4000; // Slower, more relaxed pace compared to 3000
 
 // Horizontal breathing room on each side of a card, inside the slide.
 const SLIDE_PADDING = 20;
 
-// Announcement posters are uploaded in whatever shape they were designed in —
-// wide banners, square graphics, tall portrait flyers — so the card takes its
-// height from the picture instead of forcing every picture into one box. The
-// bounds below only catch the extremes: anything outside them is fitted (never
-// cropped) onto the card background rather than being allowed to push the
-// title off the bottom of the screen.
-const MIN_ASPECT_RATIO = 0.7; // taller than ~7:10 portrait
-const MAX_ASPECT_RATIO = 2.5; // wider than ~5:2 panorama
-// Used until the real dimensions come back, and for images that fail to load.
 const FALLBACK_ASPECT_RATIO = 16 / 9;
-// However tall the picture is, leave room for the title and the rest of the page.
 const MAX_IMAGE_SCREEN_FRACTION = 0.55;
 
-const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+function AnnouncementImage({ uri, maxWidth, maxHeight }) {
+  const [ratio, setRatio] = useState(FALLBACK_ASPECT_RATIO);
+  const handleLoad = useCallback((event) => {
+    // Later loads can refine the measurement. Never lock in the first event.
+    const size = naturalSizeFromLoadEvent(event);
+    if (size) setRatio(size.width / size.height);
+  }, []);
 
-// The real pixel size of a picture that has just finished loading. React Native
-// reports it as `source` on iOS/Android and as the underlying DOM <img> on web.
-// Reading it off the load event means the measurement rides along with bytes the
-// card was fetching anyway, instead of costing a second request the way
-// Image.getSize did.
-const naturalSizeOf = (event) => {
-  const source = event?.nativeEvent?.source;
-  if (source?.width > 0 && source?.height > 0) return source;
-  const target = event?.nativeEvent?.target;
-  if (target?.naturalWidth > 0 && target?.naturalHeight > 0) {
-    return { width: target.naturalWidth, height: target.naturalHeight };
-  }
-  return null;
-};
+  return (
+    <View style={[styles.shadowLayer, fittedImageFrame(ratio, maxWidth, maxHeight)]}>
+      <CachedImage
+        uri={uri}
+        type="announcement"
+        style={styles.cardImage}
+        resizeMode="contain"
+        onLoad={handleLoad}
+      />
+    </View>
+  );
+}
 
 const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL, autoPlay = true }) => {
   // Use state for width to ensure re-render on layout calculation
   const [layout, setLayout] = useState({ width: 0, height: 0 });
-  // Real aspect ratio (width / height) of each picture, keyed by its stored
-  // object path — the same identity CachedImage caches under, and stable across
-  // visits, unlike the short-lived signed URL the path resolves to.
-  const [aspectRatios, setAspectRatios] = useState({});
   const { height: windowHeight } = useWindowDimensions();
 
   const scrollX = useRef(new Animated.Value(0)).current;
@@ -96,17 +87,6 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL, autoPlay = true }) =>
     return () => stopAutoScroll();
   }, [startAutoScroll]);
 
-  // Record each picture's real shape the first time it draws. Until then the card
-  // uses FALLBACK_ASPECT_RATIO, so slides never render at zero height; a picture
-  // that never loads simply stays on that shape.
-  const handleImageLoaded = useCallback((key, event) => {
-    const size = naturalSizeOf(event);
-    if (!key || !size) return;
-    setAspectRatios((previous) =>
-      previous[key] ? previous : { ...previous, [key]: size.width / size.height }
-    );
-  }, []);
-
   // Handle manual scroll (update current index)
   const handleScroll = (event) => {
     const offsetX = event.nativeEvent.contentOffset.x;
@@ -116,15 +96,6 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL, autoPlay = true }) =>
   };
 
   const cardWidth = Math.max(layout.width - SLIDE_PADDING * 2, 0);
-
-  const imageHeightFor = (item) => {
-    const ratio = clamp(
-      aspectRatios[item?.imageUrl] || FALLBACK_ASPECT_RATIO,
-      MIN_ASPECT_RATIO,
-      MAX_ASPECT_RATIO
-    );
-    return Math.min(cardWidth / ratio, windowHeight * MAX_IMAGE_SCREEN_FRACTION);
-  };
 
   if (!data || data.length === 0) return null;
 
@@ -176,19 +147,12 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL, autoPlay = true }) =>
                     ]}
                   >
                     {!!item.imageUrl && (
-                      <View style={[styles.shadowLayer, { height: imageHeightFor(item) }]}>
-                        <CachedImage
-                          uri={item.imageUrl}
-                          type="announcement"
-                          style={styles.cardImage}
-                          // The frame already matches the picture, so nothing is
-                          // letterboxed in the normal case; "contain" only matters
-                          // for the clamped extremes, where fitting beats cropping
-                          // a poster whose text runs to the edge.
-                          resizeMode="contain"
-                          onLoad={(event) => handleImageLoaded(item.imageUrl, event)}
-                        />
-                      </View>
+                      <AnnouncementImage
+                        key={item.imageUrl}
+                        uri={item.imageUrl}
+                        maxWidth={cardWidth}
+                        maxHeight={windowHeight * MAX_IMAGE_SCREEN_FRACTION}
+                      />
                     )}
 
                     {/* Text Content */}
@@ -269,7 +233,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
   shadowLayer: {
-    width: "100%",
+    alignSelf: "center",
     borderRadius: 18,
     backgroundColor: "#f0f0f0", // Placeholder color
     shadowColor: "#000",
