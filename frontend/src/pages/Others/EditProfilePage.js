@@ -2,7 +2,6 @@ import React, { useContext, useEffect, useState } from "react";
 import {
   View,
   Text,
-  TextInput,
   Button,
   StyleSheet,
   TouchableOpacity,
@@ -25,6 +24,7 @@ import {
 import CachedImage from "../../components/CachedImage";
 import i18n from "../../../i18n";
 import { Ionicons } from "@expo/vector-icons";
+import NameFields from "../../components/NameFields";
 import { LanguageContext } from "../../context/LanguageContext";
 import { UserContext } from "../../context/UserContext";
 import { showAlert } from "../../utils/showAlert";
@@ -223,18 +223,13 @@ const EditProfile = () => {
         </View>
       </View>
 
-      <Text style={styles.label}>{i18n.t("firstName")}</Text>
-      <TextInput
-        style={styles.input}
-        value={firstName}
-        onChangeText={setFirstName}
-      />
-
-      <Text style={styles.label}>{i18n.t("lastName")}</Text>
-      <TextInput
-        style={styles.input}
-        value={lastName}
-        onChangeText={setLastName}
+      <NameFields
+        firstName={firstName}
+        setFirstName={setFirstName}
+        lastName={lastName}
+        setLastName={setLastName}
+        inputStyle={styles.input}
+        labelStyle={styles.label}
       />
 
       <Text style={styles.label}>{i18n.t("birthday")}</Text>

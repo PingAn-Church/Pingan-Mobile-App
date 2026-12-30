@@ -20,6 +20,7 @@ import {
   deleteAnonymousUpload,
 } from "../../service/OSSService";
 import i18n from "../../../i18n";
+import NameFields from "../../components/NameFields";
 import { LanguageContext } from "../../context/LanguageContext";
 import { showAlert } from "../../utils/showAlert"
 import GuestContinueLink from "../../components/GuestContinueLink";
@@ -210,19 +211,12 @@ export default function RegisterPage() {
           </View>
         </View>
 
-        <TextInput
-          placeholder={i18n.t("firstName")}
-          value={firstName}
-          onChangeText={setFirstName}
-          style={styles.input}
-          autoCapitalize="none"
-        />
-        <TextInput
-          placeholder={i18n.t("lastName")}
-          value={lastName}
-          onChangeText={setLastName}
-          style={styles.input}
-          autoCapitalize="none"
+        <NameFields
+          firstName={firstName}
+          setFirstName={setFirstName}
+          lastName={lastName}
+          setLastName={setLastName}
+          inputStyle={styles.input}
         />
         <TextInput
           placeholder={i18n.t("email")}
