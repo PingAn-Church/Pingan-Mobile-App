@@ -278,17 +278,17 @@ export default function ProfilePage() {
 
             <TouchableOpacity
               style={styles.detailContainer}
-              onPress={() => navigation.navigate("StorageSettings")}
+              onPress={() => navigation.navigate("OtherSettings")}
             >
               <MaterialIcons
-                name="storage"
+                name="tune"
                 size={24}
                 color="#007AFF"
                 style={styles.detailIcon}
               />
               <View style={styles.detailTextContainer}>
-                <Text style={styles.detailLabel}>{i18n.t("storage")}</Text>
-                <Text style={styles.detailValue}>{i18n.t("manageStorage")}</Text>
+                <Text style={styles.detailLabel}>{i18n.t("otherSettings")}</Text>
+                <Text style={styles.detailValue}>{i18n.t("otherSettingsHint")}</Text>
               </View>
               <MaterialIcons name="chevron-right" size={30} color="#aaa" />
             </TouchableOpacity>
@@ -418,9 +418,9 @@ export default function ProfilePage() {
 
         <TouchableOpacity
           style={styles.editButton}
-          onPress={() => navigation.navigate("StorageSettings")}
+          onPress={() => navigation.navigate("OtherSettings")}
         >
-          <Text style={styles.buttonText}>{i18n.t("storage")}</Text>
+          <Text style={styles.buttonText}>{i18n.t("otherSettings")}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity

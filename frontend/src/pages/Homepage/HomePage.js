@@ -10,7 +10,8 @@ import {
   Platform,
   ActivityIndicator,
 } from "react-native";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
+import { useAppPreferences } from "../../context/AppPreferencesContext";
+import { useNavigation, useFocusEffect, useIsFocused } from "@react-navigation/native";
 import Carousel from "../../components/Carousel";
 import RoundedSquare from "../../components/RoundedSquare";
 import { getAllAnnouncements } from "../../service/AnnouncementService";
@@ -37,6 +38,10 @@ export default function HomePage() {
   // Subscribing here re-renders the greeting (and every other label) on a language toggle.
   const { language } = useContext(LanguageContext);
   const { width } = useWindowDimensions();
+  const focused = useIsFocused();
+  const { preferences } = useAppPreferences();
+  const showVerse = preferences?.showDailyVerse;
+  const showCourse = !!user?.id && preferences?.showContinueLearning;
 
   // Breakpoint for Desktop vs Mobile
   const isDesktop = width >= 768;
@@ -80,38 +85,40 @@ export default function HomePage() {
       if (user) loadEvents();
       else setEvents([]);
       loadCourses();
-      loadDailyVerse();
-      if (user) loadContinueCourse();
-      else setContinueCourse(null);
     }, [isDesktop, user?.id, language])
   );
 
-  // The verse comes worded for the reader's language, so it reloads on a
-  // language toggle. A failure leaves the card out rather than showing an error
-  // on the first thing people see.
-  const loadDailyVerse = async () => {
-    try {
-      setDailyVerse(await getDailyVerse(language));
-    } catch (error) {
-      console.error(error);
+  useEffect(() => {
+    if (!showVerse) {
       setDailyVerse(null);
+      return;
     }
-  };
+    if (!focused) return;
+    let active = true;
+    getDailyVerse(language)
+      .then((verse) => { if (active) setDailyVerse(verse); })
+      .catch(() => { if (active) setDailyVerse(null); });
+    return () => { active = false; };
+  }, [showVerse, focused, language]);
 
-  // The course to pick back up: of those not yet finished, the one furthest
-  // along. Enrolments carry no "last opened" time, so nearest-to-done is the
-  // best available guess at what the learner is in the middle of.
-  const loadContinueCourse = async () => {
-    try {
-      const { courses: enrolled } = await getMyCourses();
-      const unfinished = enrolled.filter((course) => !course.isCompleted);
-      unfinished.sort((a, b) => b.progressPercentage - a.progressPercentage);
-      setContinueCourse(unfinished[0] || null);
-    } catch (error) {
-      console.error(error);
+  useEffect(() => {
+    if (!showCourse) {
       setContinueCourse(null);
+      return;
     }
-  };
+    if (!focused) return;
+    let active = true;
+    getMyCourses()
+      .then(({ courses: enrolled }) => {
+        if (!active) return;
+        // Enrollments have no last-opened time. Resume the furthest along.
+        const unfinished = enrolled.filter((course) => !course.isCompleted);
+        unfinished.sort((a, b) => b.progressPercentage - a.progressPercentage);
+        setContinueCourse(unfinished[0] || null);
+      })
+      .catch(() => { if (active) setContinueCourse(null); });
+    return () => { active = false; };
+  }, [showCourse, focused, user?.id, language]);
 
   const loadCourses = async () => {
     try {
@@ -171,7 +178,7 @@ export default function HomePage() {
       <View style={[styles.responsiveWrapper, { width: contentWidth }]}>
 
         {/* Verse of the day. Absent until it loads, and stays absent if it fails. */}
-        {dailyVerse && (
+        {showVerse && dailyVerse && (
           <View style={styles.verseSection}>
             <DailyVerseCard verse={dailyVerse} />
           </View>
@@ -185,6 +192,7 @@ export default function HomePage() {
             <Text style={styles.sectionTitle}>{i18n.t("announcements")}</Text>
             <View style={isDesktop ? styles.carouselWebContainer : null}>
               <Carousel
+                autoPlay={focused && !!preferences?.autoPlayAnnouncements}
                 data={announcements.map((announcement) => ({
                   key: announcement.id.toString(),
                   imageUrl: announcement.imageUrl || null,
@@ -242,7 +250,7 @@ export default function HomePage() {
               <Text style={styles.viewAllText}>{`${i18n.t("viewAll")} →`}</Text>
             </TouchableOpacity>
           </View>
-          {continueCourse && (
+          {showCourse && continueCourse && (
             <TouchableOpacity
               style={styles.continueCard}
               onPress={() =>

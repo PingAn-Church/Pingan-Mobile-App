@@ -62,6 +62,8 @@ import ManageEventsPage, {
   EventFormPage,
 } from "./src/pages/Others/ManageEventsPage";
 import EditProfilePage from "./src/pages/Others/EditProfilePage";
+import { AppPreferencesProvider } from "./src/context/AppPreferencesContext";
+import OtherSettingsPage from "./src/pages/Others/OtherSettingsPage";
 import StorageSettingsPage from "./src/pages/Others/StorageSettingsPage";
 import { init as initMediaCache } from "./src/service/MediaCacheService";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -281,7 +283,9 @@ const linking = {
       // /chats is the tab now, not a standalone stack screen, so the URL has to
       // resolve through HomeTabs — otherwise opening it directly would show a
       // conversation list with no tab bar under it.
-      HomeTabs: { screens: { Chats: "chats" } },
+      HomeTabs: { screens: { Chats: "chats", Settings: "settings" } },
+      OtherSettings: "settings/other",
+      StorageSettings: "settings/storage",
       Chat: "chats/:conversationId",
       DetailedPrivateChat: "private/:otherParticipantId",
       DetailedGroupChat: "group/:conversationId",
@@ -371,6 +375,7 @@ const GUEST_ROUTES = new Set([
   "LearningVideo",
   "LearningDocument",
   "VideosPage",
+  "OtherSettings",
   "StorageSettings",
   "GiftDiscovery",
   "GiftAssessment",
@@ -416,7 +421,8 @@ const ROOT_BACK_FALLBACKS = {
   ManageReporting: "HomeTabs",
   ChangePassword: "HomeTabs",
   EditProfile: "HomeTabs",
-  StorageSettings: "HomeTabs",
+  OtherSettings: { name: "HomeTabs", params: { screen: "Settings" } },
+  StorageSettings: "OtherSettings",
   Learning: "HomeTabs",
   LearningCourseDetail: "Learning",
   LearningVideo: "Learning",
@@ -545,6 +551,7 @@ export default function App() {
         <AuthProvider>
         <NotificationProvider navigationRef={navigationRef}>
           <LanguageProvider>
+            <AppPreferencesProvider>
             <AppUpdateProvider>
             <AdminAlertProvider>
             <ChatProvider>
@@ -697,6 +704,10 @@ export default function App() {
                     component={EditProfilePage}
                   />
                   <Stack.Screen
+                    name="OtherSettings"
+                    component={OtherSettingsPage}
+                  />
+                  <Stack.Screen
                     name="StorageSettings"
                     component={StorageSettingsPage}
                   />
@@ -796,6 +807,7 @@ export default function App() {
             </ChatProvider>
             </AdminAlertProvider>
             </AppUpdateProvider>
+            </AppPreferencesProvider>
           </LanguageProvider>
         </NotificationProvider>
         </AuthProvider>

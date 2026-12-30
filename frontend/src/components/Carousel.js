@@ -48,7 +48,7 @@ const naturalSizeOf = (event) => {
   return null;
 };
 
-const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL }) => {
+const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL, autoPlay = true }) => {
   // Use state for width to ensure re-render on layout calculation
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   // Real aspect ratio (width / height) of each picture, keyed by its stored
@@ -68,7 +68,7 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL }) => {
   const startAutoScroll = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
 
-    if (slideCount < 2) return;
+    if (!autoPlay || slideCount < 2) return;
     timerRef.current = setInterval(() => {
       if (!slideCount || layout.width === 0) return;
 
@@ -85,7 +85,7 @@ const Carousel = ({ data, interval = AUTO_SCROLL_INTERVAL }) => {
       // alive: `data` is a fresh array on every render of the parent, and a new
       // interval was being started (and the old one cleared mid-flight) each time.
     }, interval);
-  }, [slideCount, interval, layout.width]);
+  }, [autoPlay, slideCount, interval, layout.width]);
 
   const stopAutoScroll = () => {
     if (timerRef.current) clearInterval(timerRef.current);
