@@ -156,6 +156,7 @@ class NewMemberPushTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) body.get("data");
         assertEquals("new-member", data.get("conversationType"));
+        assertEquals("57", data.get("memberId"));
         // No conversation id: this is not a chat, and the app must not try to open one.
         assertEquals(null, data.get("conversationId"));
         verify(conversationMuteRepository, times(0))

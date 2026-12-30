@@ -1,19 +1,18 @@
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { Action, AdminCollection, Filters, colors, ui, useAdminList } from "./AdminUI";
 import React, {
   useEffect,
   useState,
   useContext,
-  useTransition,
   useCallback,
 } from "react";
 import {
   View,
   Text,
-  FlatList,
   TextInput,
   TouchableOpacity,
   SafeAreaView,
   StyleSheet,
-  Alert,
   ScrollView,
   ActivityIndicator,
   Platform,
@@ -32,14 +31,13 @@ import { getAllApplications, updateApplicationStatus } from "../../service/Appli
 import ApplicationStatusBadge from "../../components/ApplicationStatusBadge";
 import { APPLICATION_STATUSES, applicationTypeLabel } from "../../utils/applications";
 import { useNavigation } from "@react-navigation/native";
-import { logoutUser } from "../../service/AuthService";
 import { clearAll as clearMediaCache } from "../../service/MediaCacheService";
 import CachedImage from "../../components/CachedImage";
 import { changePassword } from "../../service/AuthService";
 import { LanguageContext } from "../../context/LanguageContext";
 import { useFocusEffect } from "@react-navigation/native";
 import i18n from "../../../i18n";
-import { formatName } from "../../utils/formatName";
+import { formatUserName } from "../../utils/formatName";
 import { showAlert } from "../../utils/showAlert";
 import AppUpdateStatusIcon from "../../components/AppUpdateStatusIcon";
 import TermsModal, { TERMS_COPY } from "../../components/TermsAndConditions";
@@ -48,20 +46,21 @@ import { parseServerDate } from "../../utils/serverDate";
 export default function ProfilePage() {
   const { user, setUser, logout } = useContext(UserContext);
   const navigation = useNavigation();
-  const [userDetails, setUserDetails] = useState([]);
-  const [profileImage, setProfileImage] = useState(null);
-  const [email, setEmail] = useState("");
+  const [profile, setProfile] = useState(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
   const { language, toggleLanguage } = useContext(LanguageContext);
   const { handleDeactivatePushToken } = useNotification();
   const { newMemberCount } = useAdminAlerts();
   const termsCopy = TERMS_COPY[language] || TERMS_COPY.en;
+  const details = profile?.id === user?.id ? profile : null;
+  const { profileImage, email } = details || {};
+  const userDetails = details ? [
+    { icon: "person-outline", label: "name", value: formatUserName(details, language) },
+    { icon: "cake", label: "birthday", value: details.birthday },
+  ] : [];
 
-  // On tablets/iPad the percentage-sized grid buttons balloon and push the admin,
-  // instructor, and profile sections far apart. On wide screens use fixed compact
-  // buttons and tighter section spacing so the layout stays dense.
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const isWideScreen = width >= 768;
 
   useEffect(() => {
@@ -74,104 +73,60 @@ export default function ProfilePage() {
     useCallback(() => {
       if (!user?.id) return;
 
-      const fetchUserData = async () => {
-        try {
-          const data = await getUserById(user.id);
-          // Kept as the stored object path rather than a signed URL: this screen
-          // reloads on every focus, and a fresh signature each time would make the
-          // same avatar look like a new picture and be downloaded again.
-          setProfileImage(data.profileImage || null);
-          // Shown under the avatar rather than as a detail row: it's the login
-          // identity, not something the user edits here.
-          setEmail(data.email || "");
-
-          setUserDetails([
-            {
-              key: "1",
-              icon: "person-outline",
-              label: "name",
-              value: formatName(data.firstName, data.lastName),
-            },
-            {
-              key: "2",
-              icon: "cake",
-              label: "birthday",
-              value: data.birthday,
-            },
-          ]);
-        } catch (error) {
-          console.error("Error fetching user data:", error);
-        }
-      };
-
-      fetchUserData();
-    }, [user])
+      let active = true;
+      getUserById(user.id)
+        .then((data) => {
+          // Keep the name parts so a language switch needs no network request.
+          if (active) setProfile({ ...data, id: user.id });
+        })
+        .catch((error) => console.error("Error fetching user data:", error));
+      return () => { active = false; };
+    }, [user?.id])
   );
 
-  const options = [
-    {
-      titleKey: "manageNews",
-      screen: "ManageAnnouncements",
-      icon: "campaign",
-    },
-    {
-      titleKey: "applicationsInbox",
-      screen: "ManageApplications",
-      icon: "description",
-    },
-    {
-      titleKey: "manageVideos",
-      screen: "ManageVideos",
-      icon: "videocam",
-    },
-    {
-      titleKey: "manageEvents",
-      screen: "ManageEvents",
-      icon: "event",
-    },
-    { titleKey: "manageEventPics", screen: "ManagePictures", icon: "image" },
-    {
-      titleKey: "manageReporting",
-      screen: "ManageReporting",
-      icon: "report",
-    },
-    {
-      titleKey: "manageAdmins",
-      screen: "ManageAdmins",
-      icon: "admin-panel-settings",
-    },
-    {
-      titleKey: "manageInstructors",
-      screen: "ManageInstructors",
-      icon: "school",
-    },
-    {
-      titleKey: "manageUsers",
-      screen: "ManageUsers",
-      icon: "groups",
-      // Sign-ups waiting to be verified. The Settings tab badge says something
-      // is waiting; this says which of the nine tiles to open.
-      badge: newMemberCount,
-    },
+  const tools = [
+    { label: "membersAndRoles", color: colors.teal, tint: colors.mint, items: [
+      ["manageUsers", "ManageUsers", "groups"],
+      ["manageAdmins", "ManageAdmins", "admin-panel-settings"],
+      ["manageInstructors", "ManageInstructors", "school"],
+    ] },
+    { label: "adminOperations", color: colors.blue, tint: colors.sky, items: [
+      ["applicationsInbox", "ManageApplications", "description"],
+      ["manageEvents", "ManageEvents", "event"],
+      ["manageReporting", "ManageReporting", "flag"],
+    ] },
+    { label: "adminMedia", color: colors.amber, tint: colors.sand, items: [
+      ["manageNews", "ManageAnnouncements", "campaign"],
+      ["manageVideos", "ManageVideos", "videocam"],
+      ["manageEventPics", "ManagePictures", "image"],
+    ] },
   ];
+  const teaching = { label: "instructorControls", color: colors.teal, tint: colors.mint, items: [
+    ["courseManagement", "CourseManagement", "library-books"],
+    ["courseStats", "CourseStats", "insights"],
+    ["quizGrading", "QuizGrading", "grading"],
+  ] };
 
-  const instructorOptions = [
-    {
-      titleKey: "courseManagement",
-      screen: "CourseManagement",
-      icon: "library-books",
-    },
-    {
-      titleKey: "courseStats",
-      screen: "CourseStats",
-      icon: "insights",
-    },
-    {
-      titleKey: "quizGrading",
-      screen: "QuizGrading",
-      icon: "grading",
-    },
-  ];
+  const renderTools = ({ label, color, tint, items }) => (
+    <View key={label} style={styles.toolGroup}>
+      <Text style={[ui.meta, { fontWeight: "700" }]}>{i18n.t(label)}</Text>
+      <View style={styles.gridContainer}>
+        {items.map(([titleKey, screen, icon]) => (
+          <TouchableOpacity
+            key={screen}
+            accessibilityRole="button"
+            style={[styles.optionButton, { flexBasis: fontScale > 1.45 ? 145 : 88 }]}
+            onPress={() => navigation.navigate(screen)}
+          >
+            <View style={[styles.toolIcon, { backgroundColor: tint }]}>
+              <MaterialIcons name={icon} size={24} color={color} />
+            </View>
+            <Text style={styles.optionText}>{i18n.t(titleKey)}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
 
   const handlePressLogout = async () => {
   try {
@@ -304,17 +259,17 @@ export default function ProfilePage() {
 
             <TouchableOpacity
               style={styles.detailContainer}
-              onPress={() => navigation.navigate("StorageSettings")}
+              onPress={() => navigation.navigate("OtherSettings")}
             >
               <MaterialIcons
-                name="storage"
+                name="tune"
                 size={24}
                 color="#007AFF"
                 style={styles.detailIcon}
               />
               <View style={styles.detailTextContainer}>
-                <Text style={styles.detailLabel}>{i18n.t("storage")}</Text>
-                <Text style={styles.detailValue}>{i18n.t("manageStorage")}</Text>
+                <Text style={styles.detailLabel}>{i18n.t("otherSettings")}</Text>
+                <Text style={styles.detailValue}>{i18n.t("otherSettingsHint")}</Text>
               </View>
               <MaterialIcons name="chevron-right" size={30} color="#aaa" />
             </TouchableOpacity>
@@ -356,55 +311,19 @@ export default function ProfilePage() {
         </View>
 
         {user?.admin && (
-          <View style={[styles.adminContainer, isWideScreen && styles.adminContainerWide]}>
-            <Text style={[styles.subHeader, isWideScreen && styles.subHeaderWide]}>{i18n.t("adminControls")}</Text>
-            <View style={{ flexShrink: 1 }}>
-              <View style={[styles.gridContainer, isWideScreen && styles.gridContainerWide]}>
-                {options.map((option, index) => (
-                  <TouchableOpacity
-                    key={index}
-                    style={[styles.optionButton, isWideScreen && styles.optionButtonWide]}
-                    onPress={() => navigation.navigate(option.screen)}
-                  >
-                    <MaterialIcons name={option.icon} size={40} color="white" />
-                    <Text style={styles.optionText}>
-                      {i18n.t(option.titleKey)}
-                    </Text>
-                    {option.badge > 0 && (
-                      <View style={styles.optionBadge}>
-                        <Text style={styles.optionBadgeText}>
-                          {option.badge > 99 ? "99+" : option.badge}
-                        </Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                ))}
-              </View>
+          <>
+            <View style={ui.between}>
+              <Text style={styles.subHeader}>{i18n.t("adminControls")}</Text>
+              {newMemberCount > 0 && (
+                <Action tone="primary" icon="person-add-outline"
+                  label={i18n.t("newRegistrations") + " · " + newMemberCount}
+                  onPress={() => navigation.navigate("ManageUsers", { pendingOnly: true })} />
+              )}
             </View>
-          </View>
+            <View style={styles.toolGroups}>{tools.map(renderTools)}</View>
+          </>
         )}
-
-        {(user?.admin || user?.instructor) && (
-          <View style={[styles.adminContainer, isWideScreen && styles.adminContainerWide]}>
-            <Text style={[styles.subHeader, isWideScreen && styles.subHeaderWide]}>{i18n.t("instructorControls")}</Text>
-            <View style={{ flexShrink: 1 }}>
-              <View style={[styles.gridContainer, styles.instructorGrid, isWideScreen && styles.gridContainerWide]}>
-                {instructorOptions.map((option, index) => (
-                  <TouchableOpacity
-                    key={index}
-                    style={[styles.optionButton, isWideScreen && styles.optionButtonWide]}
-                    onPress={() => navigation.navigate(option.screen)}
-                  >
-                    <MaterialIcons name={option.icon} size={40} color="white" />
-                    <Text style={styles.optionText}>
-                      {i18n.t(option.titleKey)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </View>
-        )}
+        {(user?.admin || user?.instructor) && <View style={styles.toolGroups}>{renderTools(teaching)}</View>}
 
         <View style={styles.profileContainer}>
           <Text style={[styles.subHeader, isWideScreen && styles.subHeaderWide]}>{i18n.t("profile")}</Text>
@@ -480,9 +399,9 @@ export default function ProfilePage() {
 
         <TouchableOpacity
           style={styles.editButton}
-          onPress={() => navigation.navigate("StorageSettings")}
+          onPress={() => navigation.navigate("OtherSettings")}
         >
-          <Text style={styles.buttonText}>{i18n.t("storage")}</Text>
+          <Text style={styles.buttonText}>{i18n.t("otherSettings")}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -520,6 +439,8 @@ export default function ProfilePage() {
 }
 
 export function ChangePasswordPage({ navigation }) {
+  const passwordRef = React.useRef(null);
+  const confirmationRef = React.useRef(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -572,8 +493,17 @@ export function ChangePasswordPage({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAwareScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: 48 }}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={100}
+    >
       <PressToRevealPasswordInput
+        autoComplete="current-password"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordRef.current?.focus()}
         placeholder={i18n.t("currentPassword")}
         value={currentPassword}
         onChangeText={setCurrentPassword}
@@ -582,6 +512,11 @@ export function ChangePasswordPage({ navigation }) {
       />
       <PressToRevealPasswordInput
         placeholder={i18n.t("newPassword")}
+        inputRef={passwordRef}
+        autoComplete="new-password"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => confirmationRef.current?.focus()}
         value={newPassword}
         onChangeText={setNewPassword}
         containerStyle={styles.passwordInput}
@@ -589,6 +524,9 @@ export function ChangePasswordPage({ navigation }) {
       />
       <PressToRevealPasswordInput
         placeholder={i18n.t("confirmNewPassword")}
+        autoComplete="new-password"
+        inputRef={confirmationRef}
+        returnKeyType="done"
         value={confirmPassword}
         onChangeText={setConfirmPassword}
         containerStyle={styles.passwordInput}
@@ -608,16 +546,14 @@ export function ChangePasswordPage({ navigation }) {
           </Text>
         )}
       </TouchableOpacity>
-    </View>
+    </KeyboardAwareScrollView>
   );
 }
 
 export function ManageApplicationsPage({ navigation }) {
-  const [applications, setApplications] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [status, setStatus] = useState("all");
+  const list = useAdminList(["applications", status], (page) =>
+    getAllApplications(page, 20, status === "all" ? undefined : status));
   const { language } = useContext(LanguageContext);
 
   useEffect(() => {
@@ -627,26 +563,20 @@ export function ManageApplicationsPage({ navigation }) {
     });
   }, [language]);
 
-  useEffect(() => {
-    const fetchApplications = async () => {
-      const res = await getAllApplications(0, 20);
-      setApplications(res?.data || []);
-      setPage(0);
-      setHasMore(Boolean(res?.pagination?.hasMore));
-      setLoading(false);
-    };
-
-    fetchApplications();
-  }, []);
-
   // Status editor: the application being edited, and the unsaved choice for it.
   const [editing, setEditing] = useState(null);
   const [draftStatus, setDraftStatus] = useState("PENDING");
   const [draftNote, setDraftNote] = useState("");
+  const [noteFocused, setNoteFocused] = useState(false);
+  const editorRef = React.useRef(null);
+  const { height } = useWindowDimensions();
+  // Android can leave the modal full height even when the keyboard covers it.
+  const compactEditor = noteFocused && Platform.OS === "android";
   const [saving, setSaving] = useState(false);
 
   const openEditor = (application) => {
     setDraftStatus(application.status || "PENDING");
+    setNoteFocused(false);
     setDraftNote(application.adminNote || "");
     setEditing(application);
   };
@@ -659,8 +589,8 @@ export function ManageApplicationsPage({ navigation }) {
     if (!editing || saving) return;
     setSaving(true);
     try {
-      const updated = await updateApplicationStatus(editing.id, draftStatus, draftNote);
-      setApplications((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      await updateApplicationStatus(editing.id, draftStatus, draftNote);
+      list.refresh();
       setEditing(null);
     } catch (error) {
       console.error("Error updating application:", error);
@@ -670,67 +600,29 @@ export function ManageApplicationsPage({ navigation }) {
     }
   };
 
-  const loadMore = async () => {
-    if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    try {
-      const next = page + 1;
-      const res = await getAllApplications(next, 20);
-      setApplications((prev) => [...prev, ...(res?.data || [])]);
-      setPage(next);
-      setHasMore(Boolean(res?.pagination?.hasMore));
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
   return (
-    <View style={styles.container}>
-      {loading ? (
-        <Text>{i18n.t("loadingApplications")}</Text>
-      ) : applications.length > 0 ? (
-        <FlatList
-          data={applications}
-          keyExtractor={(item) => item.id.toString()}
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.3}
-          ListFooterComponent={
-            loadingMore ? (
-              <ActivityIndicator style={{ marginVertical: 16 }} color="#888" />
-            ) : null
-          }
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.appCard} onPress={() => openEditor(item)}>
-              <View style={styles.appCardHeader}>
-                <ApplicationStatusBadge status={item.status} />
-                <Text style={styles.appCardAction}>{i18n.t("updateApplicationStatus")}</Text>
-              </View>
-              <Text style={styles.detail}>
-                {i18n.t("applicant")}
-                {item.contact}
-              </Text>
-              <Text style={styles.detail}>
-                {i18n.t("type")}
-                {applicationTypeLabel(item.applicationType)}
-              </Text>
-              <Text style={styles.detail}>
-                {i18n.t("date")}
-                {parseServerDate(item.submittedAt)?.toLocaleDateString() ?? ""}
-              </Text>
-              <Text style={styles.detail}>
-                {i18n.t("remarks")} {item.remarks}
-              </Text>
-              {!!item.adminNote && (
-                <Text style={styles.detail}>
-                  {i18n.t("applicationReply")}: {item.adminNote}
-                </Text>
-              )}
-            </TouchableOpacity>
-          )}
-        />
-      ) : (
-        <Text style={styles.noData}>{i18n.t("noApplications")}</Text>
-      )}
+    <View style={ui.screen}>
+      <AdminCollection list={list} empty={i18n.t("noApplications")} toolbar={
+        <Filters value={status} onChange={setStatus}
+          options={[{ value: "all", labelKey: "all" }, ...APPLICATION_STATUSES].map(({ value, labelKey }) => ({
+            key: value, label: i18n.t(labelKey), count: value === status ? list.total : null,
+          }))} />
+      } renderItem={({ item }) => (
+        <View style={ui.card}>
+          <View style={ui.between}>
+            <ApplicationStatusBadge status={item.status} />
+            <Text style={ui.meta}>{parseServerDate(item.submittedAt)?.toLocaleDateString()}</Text>
+          </View>
+          <Text style={ui.title}>{applicationTypeLabel(item.applicationType)}</Text>
+          <Text selectable style={ui.meta}>{i18n.t("applicant")}{item.contact}</Text>
+          {!!item.remarks && <Text selectable style={ui.meta}>{i18n.t("remarks")} {item.remarks}</Text>}
+          {!!item.adminNote && <Text style={[ui.meta, { color: colors.teal }]}>
+            {i18n.t("applicationReply")} · {item.adminNote}
+          </Text>}
+          <Action tone="primary" icon="create-outline" label={i18n.t("updateApplicationStatus")}
+            onPress={() => openEditor(item)} />
+        </View>
+      )} />
 
       <Modal
         visible={!!editing}
@@ -739,10 +631,18 @@ export function ManageApplicationsPage({ navigation }) {
         onRequestClose={closeEditor}
       >
         <KeyboardAvoidingView
-          style={styles.appModalOverlay}
+          style={[styles.appModalOverlay, compactEditor && { justifyContent: "flex-start" }]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <View style={styles.appModalDialog}>
+          <ScrollView
+            ref={editorRef}
+            style={[styles.appModalDialog, compactEditor && { maxHeight: height / 2 }]}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ padding: 18 }}
+            onLayout={() => {
+              if (noteFocused) editorRef.current?.scrollToEnd({ animated: false });
+            }}
+          >
             <Text style={styles.appModalTitle}>{i18n.t("updateApplicationStatus")}</Text>
             <Text style={styles.appModalSubtitle} numberOfLines={2}>
               {applicationTypeLabel(editing?.applicationType)} · {editing?.contact}
@@ -774,6 +674,8 @@ export function ManageApplicationsPage({ navigation }) {
             <TextInput
               style={styles.appNoteInput}
               value={draftNote}
+              onFocus={() => setNoteFocused(true)}
+              onBlur={() => setNoteFocused(false)}
               onChangeText={setDraftNote}
               placeholder={i18n.t("applicationReplyPlaceholder")}
               multiline
@@ -781,26 +683,10 @@ export function ManageApplicationsPage({ navigation }) {
               textAlignVertical="top"
             />
             <View style={styles.appModalActions}>
-              <TouchableOpacity
-                style={[styles.appModalButton, styles.appModalCancel]}
-                onPress={closeEditor}
-                disabled={saving}
-              >
-                <Text style={styles.appModalCancelText}>{i18n.t("cancel")}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.appModalButton, styles.appModalSave, saving && { opacity: 0.6 }]}
-                onPress={saveEditor}
-                disabled={saving}
-              >
-                {saving ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.appModalSaveText}>{i18n.t("save")}</Text>
-                )}
-              </TouchableOpacity>
+              <Action style={{ flex: 1 }} label={i18n.t("cancel")} onPress={closeEditor} disabled={saving} />
+              <Action style={{ flex: 1 }} label={i18n.t("save")} tone="primary" onPress={saveEditor} busy={saving} />
             </View>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </View>
@@ -813,31 +699,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#f5f5f5",
     padding: 15,
   },
-  adminContainer: {
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 0,
-    paddingBottom: 0,
-    alignItems: "stretch",
-  },
-  // Wide-screen (tablet/iPad) overrides: tighten the vertical rhythm so the admin,
-  // instructor, and profile sections sit close together instead of spreading out.
-  adminContainerWide: {
-    paddingTop: 4,
-  },
-  subHeaderWide: {
-    marginVertical: 4,
-  },
-  gridContainerWide: {
-    marginTop: 6,
-  },
-  // Fixed compact squares instead of ~31% of a wide screen (which balloons to
-  // ~240px buttons, only 3 per row); ~140px fits 5–6 per row and keeps rows short.
-  optionButtonWide: {
-    width: 140,
-    flexBasis: 140,
-    marginBottom: 8,
-  },
+  subHeaderWide: { marginVertical: 4 },
+  toolGroups: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginBottom: 18 },
+  toolGroup: { flexBasis: 310, flexGrow: 1, flexShrink: 1, gap: 9 },
+  toolIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 14 },
   profileContainer: {
     padding: 10,
     borderRadius: 10,
@@ -875,10 +740,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#888",
   },
-  detailsContainer: {
-    flexDirection: "column",
-    gap: 10, // Adds spacing between each profile detail row
-  },
   detailContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -907,60 +768,12 @@ const styles = StyleSheet.create({
     color: "#333",
     fontWeight: "bold",
   },
-  gridContainer: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "flex-start",
-    alignContent: "flex-start",
-    alignSelf: "flex-start",
-    marginTop: 10,
-    marginBottom: 0,
-    gap: 10,
-  },
-  // The instructor grid often has a single item; stretch it to the full row so
-  // the button's percentage width resolves the same as the admin buttons
-  // instead of collapsing around its content.
-  instructorGrid: {
-    alignSelf: "stretch",
-  },
+  gridContainer: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   optionButton: {
-    width: "45%",
-    flexBasis: "31%",
-    aspectRatio: 1,
-    backgroundColor: "#007bff",
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 10,
-    marginBottom: 15,
-    paddingHorizontal: 5,
+    flexGrow: 1, flexShrink: 1, backgroundColor: "white", alignItems: "center",
+    borderRadius: 16, borderColor: colors.line, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 6, gap: 8,
   },
-  optionText: {
-    color: "white",
-    fontSize: 16,
-    fontWeight: "bold",
-    marginTop: 5,
-    textAlign: "center",
-    flexWrap: "wrap",
-  },
-  // Matches the unread pill on a conversation row in ChatHomePage, so a count on
-  // an admin tile reads the same way as a count anywhere else in the app.
-  optionBadge: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 6,
-    borderRadius: 11,
-    backgroundColor: "#e74c3c",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  optionBadgeText: {
-    color: "white",
-    fontSize: 12,
-    fontWeight: "700",
-  },
+  optionText: { color: colors.ink, fontSize: 14, fontWeight: "600", textAlign: "center" },
   logoutButton: {
     backgroundColor: "#e74c3c",
     paddingVertical: 12,
@@ -1027,29 +840,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 8,
   },
-  appCard: {
-    padding: 15,
-    backgroundColor: "#fff",
-    borderRadius: 5,
-    marginBottom: 10,
-    borderColor: "#ccc",
-    borderWidth: 1,
-  },
   detail: {
     fontSize: 16,
     marginBottom: 5,
     lineHeight: 24,
-  },
-  appCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  appCardAction: {
-    color: "#007bff",
-    fontSize: 14,
-    fontWeight: "600",
   },
   appModalOverlay: {
     flex: 1,
@@ -1061,9 +855,10 @@ const styles = StyleSheet.create({
   appModalDialog: {
     width: "100%",
     maxWidth: 480,
+    flexGrow: 0,
+    flexShrink: 1,
     backgroundColor: "#fff",
-    borderRadius: 8,
-    padding: 18,
+    borderRadius: 18,
   },
   appModalTitle: {
     fontSize: 18,
@@ -1083,6 +878,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   appStatusOption: {
+    maxWidth: "100%",
     minHeight: 40,
     paddingHorizontal: 14,
     justifyContent: "center",
@@ -1096,9 +892,9 @@ const styles = StyleSheet.create({
     color: "#344054",
   },
   appNoteInput: {
-    height: 100,
+    minHeight: 100,
     borderWidth: 1,
-    borderColor: "#ccc",
+    borderColor: colors.line,
     borderRadius: 5,
     padding: 10,
     fontSize: 16,
@@ -1108,37 +904,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
     marginTop: 16,
-  },
-  appModalButton: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 5,
-  },
-  appModalCancel: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    backgroundColor: "#fff",
-  },
-  appModalCancelText: {
-    color: "#344054",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  appModalSave: {
-    backgroundColor: "#007bff",
-  },
-  appModalSaveText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  noData: {
-    textAlign: "center",
-    fontSize: 16,
-    marginTop: 20,
-    color: "gray",
   },
   passwordInput: {
     marginBottom: 10,

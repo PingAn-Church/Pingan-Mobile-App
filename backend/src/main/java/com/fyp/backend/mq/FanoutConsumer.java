@@ -38,7 +38,7 @@ public class FanoutConsumer {
         pushNotificationService.sendQueuedBatch(
                 task.getRecipientIds(), localized(task.getBodyEn(), task.getBodyZh()),
                 localized(task.getTitleEn(), task.getTitleZh()), task.getConversationId(),
-                task.getConversationType(), task.getThreadId(), task.isRespectMute());
+                task.getConversationType(), task.getThreadId(), task.isRespectMute(), task.getTargetId());
     }
 
     /**

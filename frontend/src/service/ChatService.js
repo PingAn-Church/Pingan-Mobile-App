@@ -57,7 +57,7 @@ export const getConversationById = async (conversationId) => {
 
 // Cursor-paginated history. `before` is the smallest message id already loaded
 // (null for the newest page). Returns { messages, nextCursor, hasMore }.
-export const getChatHistory = async (conversationId, conversationType, before = null, size = 30) => {
+export const getChatHistory = async (conversationId, conversationType, before = null, size = 30, signal) => {
   const token = await getAuthToken();
 
   if (!token) {
@@ -66,6 +66,8 @@ export const getChatHistory = async (conversationId, conversationType, before = 
 
   try {
     const response = await axios.get(apiUrl(`/chat/history`), {
+      signal,
+      timeout: 15000,
       params: {
         conversationId,
         conversationType,
@@ -78,7 +80,7 @@ export const getChatHistory = async (conversationId, conversationType, before = 
     });
     return response.data; // { messages, nextCursor, hasMore }
   } catch (error) {
-    console.error("Error fetching chat history:", error);
+    if (!signal?.aborted) console.error("Error fetching chat history:", error?.message);
     throw error;
   }
 };

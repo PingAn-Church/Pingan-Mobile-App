@@ -7,6 +7,7 @@ import i18n from "../../i18n";
 export default function PressToRevealPasswordInput({
   containerStyle,
   inputStyle,
+  inputRef,
   onBlur,
   ...inputProps
 }) {
@@ -67,6 +68,7 @@ export default function PressToRevealPasswordInput({
     <View style={[styles.container, containerStyle]}>
       <TextInput
         {...inputProps}
+        ref={inputRef}
         secureTextEntry={!revealed}
         autoCorrect={false}
         onBlur={(event) => {

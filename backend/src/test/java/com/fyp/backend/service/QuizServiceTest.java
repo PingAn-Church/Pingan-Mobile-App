@@ -75,7 +75,11 @@ class QuizServiceTest {
         quiz.setMaxAttempts(null);
         when(quizRepository.findById(QUIZ)).thenReturn(Optional.of(quiz));
         when(attemptRepository.countByUserIdAndQuizId(USER, QUIZ)).thenReturn(0L);
-        when(attemptRepository.save(any(QuizAttempt.class))).thenAnswer(i -> i.getArgument(0));
+        when(attemptRepository.save(any(QuizAttempt.class))).thenAnswer(i -> {
+            QuizAttempt saved = i.getArgument(0);
+            saved.setId(901L);
+            return saved;
+        });
     }
 
     private QuizQuestion question(long id, String type, String correctAnswer) {
@@ -93,6 +97,21 @@ class QuizServiceTest {
     @SuppressWarnings("unchecked")
     private Map<String, Object> dataOf(Map<String, Object> response) {
         return (Map<String, Object>) response.get("data");
+    }
+
+    @Test
+    void aNotifiedAttemptMustBelongToBothTheCallerAndTheQuiz() {
+        QuizAttempt earlier = new QuizAttempt();
+        earlier.setAttemptNumber(1);
+        QuizAttempt latest = new QuizAttempt();
+        latest.setAttemptNumber(2);
+        when(attemptRepository.findByIdAndUserIdAndQuizId(71L, USER, QUIZ)).thenReturn(Optional.of(earlier));
+        when(attemptRepository.findFirstByUserIdAndQuizIdOrderByAttemptNumberDesc(USER, QUIZ))
+                .thenReturn(Optional.of(latest));
+        assertEquals(1, dataOf(quizService.getQuizResults(QUIZ, USER, 71L)).get("attemptNumber"));
+        assertEquals(2, dataOf(quizService.getQuizResults(QUIZ, USER, null)).get("attemptNumber"));
+        assertThrows(ApiException.class, () -> quizService.getQuizResults(QUIZ, 99L, 71L));
+        assertThrows(ApiException.class, () -> quizService.getQuizResults(99L, USER, 71L));
     }
 
     @Test
@@ -160,8 +179,7 @@ class QuizServiceTest {
 
         // The course instructor is asked to review the held answers.
         verify(pushNotificationService).notifyLearningEvent(eq(INSTRUCTOR),
-                eq("push.learning.answersToReview.title"),
-                eq("push.learning.answersToReview.body"),
+                eq("answersToReview"), eq(901L),
                 any());
     }
 

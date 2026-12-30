@@ -24,11 +24,12 @@ import { notify } from "@/utils/alerts";
 import type { LearningLesson } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 import { showLoginRequiredAlert } from "../../utils/authGate";
+import { nextLesson } from "../utils/learningProgress";
 import { confirmAction } from "../../utils/confirmAction";
 import { reportContent, REPORT_TYPE_COURSE_REVIEW } from "../../service/ReportService";
 import { LanguageContext } from "../../context/LanguageContext";
 import i18n from "../../../i18n";
-import { formatName } from "../../utils/formatName";
+import PersonName from "@/components/PersonName";
 import { subscribeModerationEvents } from "../../service/ModerationEventService";
 import RichText from "../../components/RichText";
 
@@ -81,6 +82,7 @@ export default function CourseDetailScreen() {
   useFocusEffect(
     useCallback(() => {
       reviewsQuery.refetch();
+      detailQuery.refetch();
     }, [courseId])
   );
 
@@ -205,9 +207,17 @@ export default function CourseDetailScreen() {
     return (
       <View style={[styles.container, styles.center]}>
         <Text style={styles.muted}>{i18n.t("courseLoadFailed")}</Text>
+        <TouchableOpacity style={styles.enrollBtn} onPress={() => detailQuery.refetch()}>
+          <Text style={styles.enrollBtnText}>{i18n.t("retry")}</Text>
+        </TouchableOpacity>
       </View>
     );
   }
+
+  const next = enrolled && isAuthenticated ? nextLesson(data.modules) : null;
+  const started = data.modules.some((section) =>
+    section.lessons.some((lesson) => lesson.isCompleted || lesson.quizAttempted)
+  );
 
   const renderHeader = () => (
     <>
@@ -227,7 +237,7 @@ export default function CourseDetailScreen() {
           <Text style={styles.categoryPillText}>{data.categoryName}</Text>
         </View>
         <Text style={styles.title}>{data.title}</Text>
-        <Text style={styles.instructor}>{i18n.t("byInstructor")} {data.instructorName}</Text>
+        <Text style={styles.instructor}>{i18n.t("byInstructor")} <PersonName parts={data.instructorNameParts} fallback={data.instructorName} /></Text>
 
         <View style={styles.metaRow}>
           <Ionicons name="star" size={16} color={Colors.starGold} />
@@ -243,10 +253,18 @@ export default function CourseDetailScreen() {
         </View>
 
         {enrolled ? (
-          <View style={styles.enrolledPill}>
-            <Ionicons name="checkmark-circle" size={18} color={Colors.green} />
-            <Text style={styles.enrolledText}>{i18n.t("youAreEnrolled")}</Text>
-          </View>
+          <>
+            <View style={styles.enrolledPill}>
+              <Ionicons name="checkmark-circle" size={18} color={Colors.green} />
+              <Text style={styles.enrolledText}>{i18n.t("youAreEnrolled")}</Text>
+            </View>
+            {next && (
+              <TouchableOpacity accessibilityRole="button" style={styles.enrollBtn} onPress={() => openLesson(next)}>
+                <Text style={styles.enrollBtnText}>{i18n.t(started ? "continueLearning" : "startLearning")}</Text>
+                <Text style={styles.nextTitle} numberOfLines={2}>{next.title}</Text>
+              </TouchableOpacity>
+            )}
+          </>
         ) : (
           <TouchableOpacity style={styles.enrollBtn} onPress={handleEnroll} disabled={enrolling}>
             <Text style={styles.enrollBtnText}>
@@ -360,8 +378,7 @@ export default function CourseDetailScreen() {
       <View style={[styles.review, styles.reviewListItem]}>
         <View style={styles.reviewTop}>
           <Text style={styles.reviewer}>
-            {formatName((r as any).reviewerFirstName, (r as any).reviewerLastName) ||
-              r.reviewerName}
+            <PersonName parts={r.reviewerNameParts} fallback={r.reviewerName} />
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             {[1, 2, 3, 4, 5].map((s) => (
@@ -431,10 +448,11 @@ const styles = StyleSheet.create({
   categoryPillText: { color: Colors.white, fontSize: 11, fontWeight: "700" },
   title: { color: Colors.textPrimary, fontSize: 24, fontWeight: "800", marginTop: 6 },
   instructor: { color: Colors.textSecondary, fontSize: 14 },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 },
+  metaRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 8 },
   metaText: { color: Colors.textSecondary, fontSize: 13 },
   dot: { color: Colors.textMuted, marginHorizontal: 4 },
-  enrollBtn: { backgroundColor: Colors.secondary, borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 14 },
+  nextTitle: { color: Colors.white, textAlign: "center", marginTop: 4 },
+  enrollBtn: { paddingHorizontal: 14, backgroundColor: Colors.secondary, borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 14 },
   enrollBtnText: { color: Colors.white, fontWeight: "700", fontSize: 16 },
   enrolledPill: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14 },
   enrolledText: { color: Colors.green, fontWeight: "700" },

@@ -107,6 +107,7 @@ class UserAccountDeletionServiceTest {
     @Mock private SpiritualGiftResultRepository spiritualGiftResultRepository;
     @Mock private UserBlockRepository userBlockRepository;
 
+    @Mock private com.fyp.backend.repository.ScheduledChatRepository scheduled;
     @InjectMocks private UserAccountDeletionService service;
 
     private static final Long ID = 42L;

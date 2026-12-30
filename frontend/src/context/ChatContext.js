@@ -15,6 +15,7 @@ import { getStompClient, subscribeToConversation } from "../service/WebSocketSer
 import { UserContext } from "./UserContext";
 import { mergeReactions } from "../utils/reactions";
 import { mergePoll } from "../utils/polls";
+import { mergeConversationList } from "../utils/chatHistory";
 
 export const ChatContext = createContext();
 
@@ -53,6 +54,7 @@ export const ChatProvider = ({ children }) => {
   const { user, userReady, setUserStatus } = useContext(UserContext);
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const socialSessionKey = userReady && user?.id && user?.verifiedUser
     ? String(user.id)
     : null;
@@ -66,11 +68,12 @@ export const ChatProvider = ({ children }) => {
   // Unsent words per conversation, so leaving a chat half-typed loses nothing;
   // the list row previews them as "[Draft] …". Kept on the device, per account.
   const [drafts, setDrafts] = useState({});
-  const [draftsLoaded, setDraftsLoaded] = useState(false);
+  const [loadedKey, setLoadedKey] = useState(null);
   const draftsKey = user?.id ? `chat.drafts.${user.id}` : null;
+  const draftsLoaded = !!draftsKey && draftsKey === loadedKey;
   useEffect(() => {
     let active = true;
-    setDraftsLoaded(false);
+    setLoadedKey(null);
     setDrafts({});
     if (!draftsKey) return undefined;
     AsyncStorage.getItem(draftsKey)
@@ -79,7 +82,7 @@ export const ChatProvider = ({ children }) => {
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setDraftsLoaded(true);
+        if (active) setLoadedKey(draftsKey);
       });
     return () => {
       active = false;
@@ -89,15 +92,18 @@ export const ChatProvider = ({ children }) => {
     if (!draftsLoaded || !draftsKey) return;
     AsyncStorage.setItem(draftsKey, JSON.stringify(drafts)).catch(() => {});
   }, [drafts, draftsLoaded, draftsKey]);
-  const saveDraft = useCallback((conversationId, text) => {
+  const saveDraft = useCallback((conversationId, draft) => {
     const key = String(conversationId ?? "");
     if (!key) return;
-    const value = String(text || "");
-    setDrafts((prev) => {
-      if ((prev[key] || "") === value) return prev;
+    const value = draft.text || "";
+    // Keep the original text entry readable by clients without draft metadata.
+    const metaKey = "meta:" + key;
+    setDrafts(prev => {
       const next = { ...prev };
       if (value.trim()) next[key] = value;
       else delete next[key];
+      if (draft.quote || (value.trim() && (draft.mentions?.length || draft.everyone))) next[metaKey] = draft;
+      else delete next[metaKey];
       return next;
     });
   }, []);
@@ -174,25 +180,10 @@ export const ChatProvider = ({ children }) => {
       });
 
       if (socialSessionKeyRef.current !== requestedSessionKey) return;
-      // History is loaded lazily per conversation (see ensureHistoryLoaded) —
-      // the list itself renders from the server-computed lastMessage/unreadCount,
-      // so app start costs ONE request instead of one per conversation, and a
-      // backend restart no longer triggers a reconnect stampede of history calls.
-      // A refresh keeps whatever history is already loaded in this session.
-      setConversations((prev) => {
-        const prevById = new Map(prev.map((c) => [String(c.conversationId), c]));
-        return fetched.map((conv) => {
-          const existing = prevById.get(String(conv.conversationId));
-          if (!existing?.historyLoaded) return conv;
-          return {
-            ...conv,
-            historyLoaded: true,
-            chatHistory: existing.chatHistory,
-            oldestCursor: existing.oldestCursor,
-            hasMoreHistory: existing.hasMoreHistory,
-          };
-        });
-      });
+      // The list supplies previews. Keep any full messages that have already
+      // arrived, even if the first history request has not finished yet.
+      setConversations(prev => mergeConversationList(fetched, prev));
+      setHistoryRevision(value => value + 1);
     } catch (err) {
       console.error("❌ Failed to fetch conversations:", err);
     } finally {
@@ -209,50 +200,6 @@ export const ChatProvider = ({ children }) => {
   // Tracks in-flight scroll-back loads so concurrent onEndReached calls coalesce.
   const loadingOlderRef = useRef(new Set());
 
-  // Tracks in-flight first-page loads so a re-rendering ChatPage doesn't refetch.
-  const loadingHistoryRef = useRef(new Set());
-
-  /**
-   * Loads a conversation's newest history page the first time it is opened.
-   *
-   * `historyLoaded` — not the presence of chatHistory — is the signal: live
-   * WebSocket messages already accumulate in chatHistory before any page was
-   * fetched, and they must survive the merge (dedupe keeps one copy).
-   * After seeding a private conversation, delivery receipts go out for the page
-   * ("delivered on open"); live messages keep receipting via handleWebSocketMessage.
-   */
-  const ensureHistoryLoaded = async (conversationId, conversationType) => {
-    const key = String(conversationId);
-    if (loadingHistoryRef.current.has(key)) return;
-    loadingHistoryRef.current.add(key);
-    try {
-      const page = await getChatHistory(conversationId, conversationType, null, 30);
-      const messages = page?.messages || [];
-      let seeded = null;
-      setConversations((prev) =>
-        prev.map((c) => {
-          if (String(c.conversationId) !== key) return c;
-          if (c.historyLoaded) return c; // someone else won the race
-          seeded = {
-            ...c,
-            historyLoaded: true,
-            chatHistory: dedupeMessagesById([...messages, ...(c.chatHistory || [])]),
-            oldestCursor: page?.nextCursor ?? null,
-            hasMoreHistory: Boolean(page?.hasMore),
-          };
-          return seeded;
-        })
-      );
-      if (seeded && seeded.conversationType === "private") {
-        markMessagesAsDelivered(seeded);
-      }
-    } catch (err) {
-      console.error("❌ Failed to load conversation history:", err);
-    } finally {
-      loadingHistoryRef.current.delete(key);
-    }
-  };
-
   // Prepend the next older page of a conversation's history (cursor pagination).
   const loadOlderMessages = async (conversationId, conversationType, before) => {
     if (before == null) return;
@@ -263,7 +210,7 @@ export const ChatProvider = ({ children }) => {
       const older = page?.messages || [];
       setConversations((prev) =>
         prev.map((c) =>
-          String(c.conversationId) === String(conversationId)
+          String(c.conversationId) === String(conversationId) && String(c.oldestCursor) === String(before)
             ? {
                 ...c,
                 chatHistory: dedupeMessagesById([...older, ...(c.chatHistory || [])]),
@@ -421,7 +368,7 @@ export const ChatProvider = ({ children }) => {
     );
   };
 
-  const sendDeliveryStatusUpdate = (statusUpdate) => {
+  const sendDeliveryStatusUpdate = useCallback((statusUpdate) => {
     const receiptKey = `${statusUpdate.messageId}:${JSON.stringify(statusUpdate.deliveryStatus)}`;
     if (sentDeliveryReceiptsRef.current.has(receiptKey)) return;
 
@@ -436,7 +383,7 @@ export const ChatProvider = ({ children }) => {
         body: JSON.stringify(statusUpdate),
       });
     }
-  };
+  }, []);
 
   const handleUserStatusUpdate = (msg) => {
     // Presence is now keyed by user id (backend stopped broadcasting emails).
@@ -510,6 +457,7 @@ export const ChatProvider = ({ children }) => {
         enriched.oldestCursor = page?.nextCursor ?? null;
         enriched.hasMoreHistory = Boolean(page?.hasMore);
         enriched.historyLoaded = true;
+        enriched.syncedThroughId = enriched.chatHistory[enriched.chatHistory.length - 1]?.messageId ?? null;
       } catch (err) {
         console.error("❌ Failed to enrich chat history:", err);
         enriched.chatHistory = [];
@@ -564,10 +512,11 @@ export const ChatProvider = ({ children }) => {
     return before.find((id) => !after.includes(id));
   };
 
-  const markMessagesAsDelivered = (conv) => {
+  const markMessagesAsDelivered = useCallback((conv) => {
     if (conv.conversationType !== "private" || !conv.chatHistory?.length) return;
     conv.chatHistory.forEach((msg) => {
-      if (msg.senderId !== user?.id && msg.deliveryStatus?.[user.id] !== "DELIVERED") {
+      const status = msg.deliveryStatus?.[user.id];
+      if (String(msg.senderId) !== String(user.id) && status !== "DELIVERED" && status !== "READ") {
         sendDeliveryStatusUpdate({
           messageId: msg.messageId,
           conversationId: conv.conversationId,
@@ -577,7 +526,7 @@ export const ChatProvider = ({ children }) => {
         });
       }
     });
-  };
+  }, [user?.id, sendDeliveryStatusUpdate]);
 
   const handleParticipantUpdate = (updatedConv) => {
     setConversations((prev) =>
@@ -699,7 +648,8 @@ export const ChatProvider = ({ children }) => {
         loadReadWatermarks,
         handleReadWatermark,
         fetchInitialData,
-        ensureHistoryLoaded,
+        historyRevision,
+        markMessagesAsDelivered,
         loadOlderMessages,
         handleWebSocketMessage,
         handleUserStatusUpdate,

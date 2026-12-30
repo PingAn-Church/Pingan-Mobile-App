@@ -70,7 +70,7 @@ class FanoutConsumerTest {
 
         verify(pushNotificationService).sendQueuedBatch(
                 eq(List.of(2L, 3L)), any(LocalizedText.class), any(LocalizedText.class),
-                eq(42L), eq("group"), eq(null), eq(true));
+                eq(42L), eq("group"), eq(null), eq(true), eq(null));
     }
 
     private MessageDto message(String type, List<Long> recipientIds) {

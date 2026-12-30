@@ -1,6 +1,7 @@
 package com.fyp.backend.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,7 +14,9 @@ import com.fyp.backend.model.QuizAttempt;
 
 @Repository
 public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> {
-    List<QuizAttempt> findByUserIdAndQuizIdOrderByAttemptNumberDesc(Long userId, Long quizId);
+    Optional<QuizAttempt> findFirstByUserIdAndQuizIdOrderByAttemptNumberDesc(Long userId, Long quizId);
+
+    Optional<QuizAttempt> findByIdAndUserIdAndQuizId(Long id, Long userId, Long quizId);
 
     long countByUserIdAndQuizId(Long userId, Long quizId);
 
@@ -35,6 +38,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
             + "join Course c on c.id = q.courseId "
             + "where a.gradesReleased = false "
             + "and (:courseId is null or q.courseId = :courseId) "
+            + "and (:attemptId is null or a.id = :attemptId) "
             + "and (:admin = true or c.instructorId = :instructorId) "
             + "and exists (select 1 from QuizQuestion qq "
             + "where qq.quizId = q.id and qq.questionType in :manualTypes) "
@@ -42,6 +46,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     Page<QuizAttempt> findPendingGrading(@Param("admin") boolean admin,
             @Param("instructorId") Long instructorId,
             @Param("courseId") Long courseId,
+            @Param("attemptId") Long attemptId,
             @Param("manualTypes") List<String> manualTypes,
             Pageable pageable);
 

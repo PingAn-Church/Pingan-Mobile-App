@@ -93,10 +93,11 @@ class TopicPushRoutingTest {
         pushNotificationService.sendQueuedBatch(List.of(1L),
                 pushMessages.literal("Anna replied: see you there"),
                 pushMessages.literal("Sunday lunch"),
-                null, "thread", 57L, false);
+                null, "thread", 57L, false, 33L);
 
         Map<String, Object> data = capturedData();
         assertEquals("thread", data.get("conversationType"));
+        assertEquals("33", data.get("replyId"));
         assertEquals("57", data.get("threadId"));
         // The line that matters: older builds open a chat when this is present.
         assertNull(data.get("conversationId"));
@@ -152,10 +153,11 @@ class TopicPushRoutingTest {
 
         pushNotificationService.sendQueuedBatch(List.of(1L),
                 pushMessages.literal("hello"), pushMessages.literal("Prayer Group"),
-                42L, "group", null, true);
+                42L, "group", null, true, 91L);
 
         Map<String, Object> data = capturedData();
         assertEquals("42", data.get("conversationId"));
+        assertEquals("91", data.get("messageId"));
         assertEquals("group", data.get("conversationType"));
         assertNull(data.get("threadId"));
     }

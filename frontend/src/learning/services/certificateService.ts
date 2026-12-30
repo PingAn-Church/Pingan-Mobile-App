@@ -1,3 +1,4 @@
+import type { NameParts } from "../types";
 import apiService from "./apiService";
 
 export interface Certificate {
@@ -8,6 +9,7 @@ export interface Certificate {
   issuedAt?: string | null;
   courseTitle: string;
   userName: string;
+  userNameParts?: NameParts | null;
 }
 
 const str = (v: any, d = ""): string => (v == null ? d : String(v));
@@ -20,6 +22,7 @@ const map = (c: any): Certificate => ({
   issuedAt: c.issued_at ?? null,
   courseTitle: str(c.course_title, "Course"),
   userName: str(c.user_name),
+  userNameParts: c.user_name_parts,
 });
 
 /** Certificates for the authenticated user. */

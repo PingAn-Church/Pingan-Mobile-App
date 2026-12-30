@@ -1,11 +1,4 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-} from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { sendVerificationCode, verifyCode } from "../../service/AuthService";
 import { UserContext } from "../../context/UserContext";
@@ -13,6 +6,7 @@ import { LanguageContext } from "../../context/LanguageContext";
 import { useNotification } from "../../context/NotificationContext";
 import i18n from "../../../i18n";
 import { showAlert } from "../../utils/showAlert";
+import VerificationCodeForm from "./VerificationCodeForm";
 
 const RESEND_SECONDS = 60;
 
@@ -24,8 +18,6 @@ export default function VerificationCodePage() {
   const { language } = useContext(LanguageContext);
   const { handleLoginPushToken } = useNotification();
 
-  const [code, setCode] = useState("");
-  const [verifying, setVerifying] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const timerRef = useRef(null);
 
@@ -81,113 +73,35 @@ export default function VerificationCodePage() {
     }
   };
 
-  const handleVerify = async () => {
-    if (!code.trim()) {
-      showAlert(i18n.t("error"), i18n.t("enterVerificationCode"), [{ text: i18n.t("ok") }]);
+  const handleVerify = async (code) => {
+    if (!String(email).trim()) return;
+    const result = await verifyCode(email, code);
+    if (!result.success) {
+      showAlert(i18n.t("error"), String(result.error || i18n.t("invalidCode")), [{ text: i18n.t("ok") }]);
       return;
     }
-    setVerifying(true);
-    try {
-      const result = await verifyCode(email, code.trim());
-      if (result.success) {
-        const profile = await fetchUserData();
-        if (!profile) {
-          showAlert(i18n.t("error"), i18n.t("somethingWentWrong"), [{ text: i18n.t("ok") }]);
-          return;
-        }
-        // Not awaited — see the note in LoginPage. The OS notification prompt has
-        // no business standing between finishing sign-up and reaching the app.
-        handleLoginPushToken().catch(() => {});
-        navigation.reset({
-          index: 0,
-          routes: [{ name: "HomeTabs", params: { screen: "Home" } }],
-        });
-      } else {
-        showAlert(i18n.t("error"), String(result.error || i18n.t("invalidCode")), [{ text: i18n.t("ok") }]);
-      }
-    } finally {
-      setVerifying(false);
+    const profile = await fetchUserData();
+    if (!profile) {
+      showAlert(i18n.t("error"), i18n.t("somethingWentWrong"), [{ text: i18n.t("ok") }]);
+      return;
     }
+    // Don't hold up navigation for the OS notification prompt.
+    handleLoginPushToken().catch(() => {});
+    navigation.reset({
+      index: 0,
+      routes: [{ name: "HomeTabs", params: { screen: "Home" } }],
+    });
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.heading}>{i18n.t("verificationCodeTitle")}</Text>
-      <Text style={styles.subtitle}>
-        {i18n.t("verificationCodeSubtitle")} {email}
-      </Text>
-
-      <TextInput
-        placeholder={i18n.t("enterVerificationCode")}
-        value={code}
-        onChangeText={setCode}
-        keyboardType="number-pad"
-        maxLength={6}
-        style={styles.input}
-        autoFocus
-      />
-
-      <TouchableOpacity style={styles.button} onPress={handleVerify} disabled={verifying}>
-        <Text style={styles.buttonText}>{verifying ? i18n.t("verifying") : i18n.t("verify")}</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity onPress={() => requestCode(false)} disabled={cooldown > 0}>
-        <Text style={[styles.resendText, cooldown > 0 && styles.resendDisabled]}>
-          {cooldown > 0
-            ? i18n.t("resendIn").replace("{seconds}", String(cooldown))
-            : i18n.t("resendCode")}
-        </Text>
-      </TouchableOpacity>
-    </View>
+    <VerificationCodeForm
+      title={i18n.t("verificationCodeTitle")}
+      subtitle={`${i18n.t("verificationCodeSubtitle")} ${email}`}
+      autoSubmit
+      onSubmit={handleVerify}
+      submitLabel={i18n.t("verify")}
+      cooldown={cooldown}
+      onResend={() => requestCode(false)}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 24,
-    justifyContent: "center",
-  },
-  heading: {
-    fontSize: 24,
-    fontWeight: "bold",
-    marginBottom: 8,
-    textAlign: "center",
-  },
-  subtitle: {
-    fontSize: 15,
-    color: "#666",
-    textAlign: "center",
-    marginBottom: 28,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    padding: 12,
-    borderRadius: 5,
-    fontSize: 22,
-    letterSpacing: 8,
-    textAlign: "center",
-    marginBottom: 20,
-  },
-  button: {
-    backgroundColor: "#007bff",
-    paddingVertical: 14,
-    borderRadius: 5,
-    alignItems: "center",
-  },
-  buttonText: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
-  resendText: {
-    color: "#007AFF",
-    textAlign: "center",
-    fontSize: 16,
-    marginTop: 20,
-  },
-  resendDisabled: {
-    color: "#aaa",
-  },
-});

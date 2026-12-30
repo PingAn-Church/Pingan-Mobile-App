@@ -113,6 +113,12 @@ public class ChatService {
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
     }
 
+    public Conversation requireMember(Long chatId, String type, Long viewerId) {
+        Conversation chat = getConversationByTypeAndId(chatId, type);
+        checkUserIsParticipant(chat, viewerId);
+        return chat;
+    }
+
     private void checkUserIsParticipant(Conversation conversation, Long userId) {
         boolean isParticipant = conversation.getParticipants()
                 .stream()
@@ -200,6 +206,14 @@ public class ChatService {
 
         List<Message> ascending = new ArrayList<>(desc);
         Collections.reverse(ascending);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("messages", historyRows(ascending, userId));
+        result.put("nextCursor", nextCursor);
+        result.put("hasMore", hasMore);
+        return result;
+    }
+
+    List<MessageDto> historyRows(List<Message> ascending, Long userId) {
         User viewer = getUserById(userId);
         List<MessageDto> messages = ascending.stream()
                 .map(message -> new MessageDto(message, viewer))
@@ -214,11 +228,7 @@ public class ChatService {
         Map<Long, PollDto> polls = pollService.summaries(messageIds, userId);
         messages.forEach(dto -> dto.setPoll(polls.get(dto.getMessageId())));
 
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("messages", messages);
-        result.put("nextCursor", nextCursor);
-        result.put("hasMore", hasMore);
-        return result;
+        return messages;
     }
 
 
@@ -829,13 +839,21 @@ public class ChatService {
      */
     @Transactional
     public long markConversationRead(Long userId, Long conversationId, String conversationType) {
-        Conversation conversation = getConversationByTypeAndId(conversationId, conversationType);
-        checkUserIsParticipant(conversation, userId);
+        return markThrough(userId, conversationId, conversationType, null);
+    }
 
-        Long watermark = conversationReadStateService.markRead(conversationId, userId);
+    @Transactional
+    public long markThrough(Long userId, Long conversationId, String conversationType, Long through) {
+        Conversation conversation = requireMember(conversationId, conversationType, userId);
+        if (through != null && !messageRepository.existsByIdAndConversationId(through, conversationId)) {
+            throw new IllegalArgumentException("Invalid read position");
+        }
+        Long watermark = through == null ? conversationReadStateService.markRead(conversationId, userId)
+                : conversationReadStateService.advanceTo(conversationId, userId, through);
 
         if (conversation instanceof PrivateConversation) {
-            messageDeliveryStatusRepository.markConversationRead(conversationId, userId);
+            if (through == null) messageDeliveryStatusRepository.markConversationRead(conversationId, userId);
+            else messageDeliveryStatusRepository.markThrough(conversationId, userId, through);
         } else if (watermark != null) {
             // The group hears that this person has read up to here, so the
             // "read by n" under a sender's bubble moves while they watch. One

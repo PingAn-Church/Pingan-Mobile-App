@@ -29,6 +29,7 @@ const mapCourse = (c: any): LearningCourse => ({
   title: str(c.title, "Untitled Course"),
   description: str(c.description),
   instructorName: str(c.instructor_name, "Instructor"),
+  instructorNameParts: c.instructor_name_parts,
   categoryName: str(c.category_name, "General"),
   categoryColor: c.category_color ?? null,
   durationHours: num(c.duration_hours),

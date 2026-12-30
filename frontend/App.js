@@ -55,13 +55,15 @@ import ManageAnnouncementsPage, {
 } from "./src/pages/Others/ManageAnnouncementsPage";
 import ManageAdminsPage, {
   ManageUsersPage,
+  ManageInstructorsPage,
 } from "./src/pages/Others/ManageAdminsPage";
-import ManageInstructorsPage from "./src/pages/Others/ManageInstructorsPage";
 import ManageReportingPage from "./src/pages/Others/ManageReportingPage";
 import ManageEventsPage, {
   EventFormPage,
 } from "./src/pages/Others/ManageEventsPage";
 import EditProfilePage from "./src/pages/Others/EditProfilePage";
+import { AppPreferencesProvider } from "./src/context/AppPreferencesContext";
+import OtherSettingsPage from "./src/pages/Others/OtherSettingsPage";
 import StorageSettingsPage from "./src/pages/Others/StorageSettingsPage";
 import { init as initMediaCache } from "./src/service/MediaCacheService";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -150,7 +152,7 @@ function HomeTabsNavigator() {
   const { user } = useContext(UserContext);
   const { totalUnread } = useContext(ChatContext);
   const { newMemberCount } = useAdminAlerts();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const sidebar = width >= 768 && width > height;
 
@@ -169,7 +171,8 @@ function HomeTabsNavigator() {
       screenOptions={({ route }) => ({
         tabBarPosition: sidebar ? "left" : "bottom",
         tabBarVariant: sidebar ? "material" : "uikit",
-        tabBarLabelPosition: sidebar ? "beside-icon" : undefined,
+        tabBarLabelPosition: sidebar ? "beside-icon" : "below-icon",
+        tabBarAccessibilityLabel: i18n.t(route.name),
         tabBarIcon: ({ focused, color, size }) => {
           let iconName;
 
@@ -195,13 +198,10 @@ function HomeTabsNavigator() {
               minWidth: 200,
             }
           : {
-              // 60dp of bar content plus the REAL bottom inset. The previous
-              // hardcoded 30dp guess left the bar half-covered by the ~48dp
-              // 3-button navigation under edge-to-edge, and oversized it on
-              // gesture-nav devices.
-              height: 60 + insets.bottom,
-              paddingBottom: insets.bottom,
-              paddingTop: 10,
+              // Reserve the icon, a scaled line of text and the system inset separately.
+              height: 48 + Math.ceil(20 * Math.max(1, fontScale)) + insets.bottom,
+              paddingBottom: insets.bottom + 4,
+              paddingTop: 4,
               backgroundColor: "#fff", // Consistent background
               borderTopWidth: 0.5,   // Optional: subtle separator
               borderTopColor: "#ccc",
@@ -209,6 +209,8 @@ function HomeTabsNavigator() {
 
         tabBarLabel: ({ focused }) => (
           <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
             style={{
               fontSize: 14, // Adjust label font size
               fontWeight: focused ? "bold" : "normal", // Bold label for active tab
@@ -281,7 +283,9 @@ const linking = {
       // /chats is the tab now, not a standalone stack screen, so the URL has to
       // resolve through HomeTabs — otherwise opening it directly would show a
       // conversation list with no tab bar under it.
-      HomeTabs: { screens: { Chats: "chats" } },
+      HomeTabs: { screens: { Chats: "chats", Settings: "settings" } },
+      OtherSettings: "settings/other",
+      StorageSettings: "settings/storage",
       Chat: "chats/:conversationId",
       DetailedPrivateChat: "private/:otherParticipantId",
       DetailedGroupChat: "group/:conversationId",
@@ -371,6 +375,7 @@ const GUEST_ROUTES = new Set([
   "LearningVideo",
   "LearningDocument",
   "VideosPage",
+  "OtherSettings",
   "StorageSettings",
   "GiftDiscovery",
   "GiftAssessment",
@@ -416,7 +421,8 @@ const ROOT_BACK_FALLBACKS = {
   ManageReporting: "HomeTabs",
   ChangePassword: "HomeTabs",
   EditProfile: "HomeTabs",
-  StorageSettings: "HomeTabs",
+  OtherSettings: { name: "HomeTabs", params: { screen: "Settings" } },
+  StorageSettings: "OtherSettings",
   Learning: "HomeTabs",
   LearningCourseDetail: "Learning",
   LearningVideo: "Learning",
@@ -543,8 +549,9 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
       <UserProvider>
         <AuthProvider>
-        <NotificationProvider>
+        <NotificationProvider navigationRef={navigationRef}>
           <LanguageProvider>
+            <AppPreferencesProvider>
             <AppUpdateProvider>
             <AdminAlertProvider>
             <ChatProvider>
@@ -586,7 +593,7 @@ export default function App() {
                   <Stack.Screen
                     name="UserProfile"
                     component={UserProfilePage}
-                    options={{ headerTitle: "" }}
+                    options={() => ({ title: i18n.t("profile") })}
                   />
                   <Stack.Screen name="NewGroup" component={NewGroupScreen} />
                   <Stack.Screen
@@ -697,6 +704,10 @@ export default function App() {
                     component={EditProfilePage}
                   />
                   <Stack.Screen
+                    name="OtherSettings"
+                    component={OtherSettingsPage}
+                  />
+                  <Stack.Screen
                     name="StorageSettings"
                     component={StorageSettingsPage}
                   />
@@ -708,7 +719,7 @@ export default function App() {
                   <Stack.Screen
                     name="Learning"
                     component={CoursesScreen}
-                    options={{ headerTitle: "Learning" }}
+                    options={() => ({ title: i18n.t("learning") })}
                   />
                   <Stack.Screen
                     name="LearningCourseDetail"
@@ -733,7 +744,7 @@ export default function App() {
                   <Stack.Screen
                     name="CourseEditor"
                     component={CourseEditorScreen}
-                    options={{ headerTitle: "" }}
+                    options={() => ({ title: i18n.t("newCourse") })}
                   />
                   <Stack.Screen
                     name="CourseStats"
@@ -758,17 +769,17 @@ export default function App() {
                   <Stack.Screen
                     name="LeaveReview"
                     component={LeaveReviewScreen}
-                    options={{ headerTitle: "" }}
+                    options={() => ({ title: i18n.t("leaveReview") })}
                   />
                   <Stack.Screen
                     name="QuizScreen"
                     component={QuizScreen}
-                    options={{ headerTitle: "Quiz" }}
+                    options={() => ({ title: i18n.t("quiz") })}
                   />
                   <Stack.Screen
                     name="QuizResults"
                     component={QuizResultsScreen}
-                    options={{ headerTitle: "Quiz results" }}
+                    options={() => ({ title: i18n.t("quizResults") })}
                   />
                   <Stack.Screen
                     name="Certificates"
@@ -778,7 +789,7 @@ export default function App() {
                   <Stack.Screen
                     name="CertificateViewer"
                     component={CertificateViewerScreen}
-                    options={{ headerTitle: "Certificate" }}
+                    options={() => ({ title: i18n.t("certificate") })}
                   />
                   <Stack.Screen
                     name="Achievements"
@@ -796,6 +807,7 @@ export default function App() {
             </ChatProvider>
             </AdminAlertProvider>
             </AppUpdateProvider>
+            </AppPreferencesProvider>
           </LanguageProvider>
         </NotificationProvider>
         </AuthProvider>

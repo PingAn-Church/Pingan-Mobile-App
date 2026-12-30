@@ -1,6 +1,11 @@
 // Domain types for the e-learning module (camelCase; services map from the
 // snake_case the Spring `/api/fn` endpoints return).
 
+export interface NameParts {
+  firstName?: string | null;
+  lastName?: string | null;
+}
+
 export interface LearningCategory {
   id: string;
   name: string;
@@ -13,6 +18,7 @@ export interface LearningCourse {
   title: string;
   description: string;
   instructorName: string;
+  instructorNameParts?: NameParts | null;
   categoryName: string;
   categoryColor?: string | null;
   durationHours: number;

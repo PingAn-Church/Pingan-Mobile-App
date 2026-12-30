@@ -3,17 +3,11 @@ import {
   View,
   Text,
   TouchableOpacity,
-  FlatList,
   TextInput,
   StyleSheet,
-  Alert,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableWithoutFeedback,
-  Keyboard,
   ActivityIndicator,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Picker } from "@react-native-picker/picker";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { createApplication } from "../../service/ApplicationService";
@@ -106,69 +100,72 @@ export default function FormApplicationPage() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"} // iOS uses padding, Android uses height
+    <KeyboardAwareScrollView
       style={styles.container}
+      contentContainerStyle={styles.scrollContainer}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={136}
     >
-        <ScrollView contentContainerStyle={styles.scrollContainer}>
-          <View style={styles.headerRow}>
-            <Text style={styles.header}>{i18n.t("formApplication")}</Text>
-            <TouchableOpacity
-              style={styles.historyLink}
-              onPress={() => navigation.navigate("MyApplications")}
-            >
-              <Text style={styles.historyLinkText}>{`${i18n.t("myApplications")} →`}</Text>
-            </TouchableOpacity>
-          </View>
+      <View style={styles.headerRow}>
+        <Text style={styles.header}>{i18n.t("formApplication")}</Text>
+        <TouchableOpacity
+          style={styles.historyLink}
+          onPress={() => navigation.navigate("MyApplications")}
+        >
+          <Text style={styles.historyLinkText}>{`${i18n.t("myApplications")} →`}</Text>
+        </TouchableOpacity>
+      </View>
 
-          <Text style={styles.label}>{i18n.t("contact")}</Text>
-          <TextInput
-            placeholder={i18n.t("enterPhoneOrEmail")}
-            value={contact}
-            onChangeText={setContact}
-            style={styles.input}
-            keyboardType="email-address"
-          />
+      <Text style={styles.label}>{i18n.t("contact")}</Text>
+      <TextInput
+        placeholder={i18n.t("enterPhoneOrEmail")}
+        value={contact}
+        onChangeText={setContact}
+        style={styles.input}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
 
-          <Text style={styles.label}>{i18n.t("applicationType")}</Text>
-          <View style={styles.pickerContainer}>
-            <Picker
-              selectedValue={applicationType}
-              onValueChange={(itemValue) => setApplicationType(itemValue)}
-              style={styles.picker}
-              mode="dropdown"
-            >
-              {APPLICATION_TYPES.map((type) => (
-                <Picker.Item key={type.value} label={i18n.t(type.labelKey)} value={type.value} />
-              ))}
-            </Picker>
-          </View>
+      <Text style={styles.label}>{i18n.t("applicationType")}</Text>
+      <View style={styles.pickerContainer}>
+        <Picker
+          selectedValue={applicationType}
+          onValueChange={(itemValue) => setApplicationType(itemValue)}
+          style={styles.picker}
+          mode="dropdown"
+        >
+          {APPLICATION_TYPES.map((type) => (
+            <Picker.Item key={type.value} label={i18n.t(type.labelKey)} value={type.value} />
+          ))}
+        </Picker>
+      </View>
 
-          <Text style={styles.label}>{i18n.t("remarks")}</Text>
-          <TextInput
-            placeholder={i18n.t("enterRemarks")}
-            value={remarks}
-            onChangeText={setRemarks}
-            style={styles.remarksInput}
-            multiline={true}
-            numberOfLines={4}
-            textAlignVertical="top"
-          />
-          <Text style={styles.label}>{remarks.length}/255</Text>
+      <Text style={styles.label}>{i18n.t("remarks")}</Text>
+      <TextInput
+        placeholder={i18n.t("enterRemarks")}
+        value={remarks}
+        maxLength={255}
+        onChangeText={setRemarks}
+        style={styles.remarksInput}
+        multiline={true}
+        numberOfLines={4}
+        textAlignVertical="top"
+      />
+      <Text style={styles.label}>{remarks.length}/255</Text>
 
-          <TouchableOpacity
-            onPress={handleSubmit}
-            style={[styles.button, submitting && { opacity: 0.6 }]}
-            disabled={submitting}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.buttonText}>{i18n.t("submitApplication")}</Text>
-            )}
-          </TouchableOpacity>
-        </ScrollView>
-    </KeyboardAvoidingView>
+      <TouchableOpacity
+        onPress={handleSubmit}
+        style={[styles.button, submitting && { opacity: 0.6 }]}
+        disabled={submitting}
+      >
+        {submitting ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.buttonText}>{i18n.t("submitApplication")}</Text>
+        )}
+      </TouchableOpacity>
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -180,9 +177,11 @@ const styles = StyleSheet.create({
   },
   scrollContainer: {
     padding: 20,
+    paddingBottom: 56,
   },
   headerRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 20,
@@ -222,7 +221,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     padding: 10,
     fontSize: 16,
-    height: 120,
+    minHeight: 120,
     textAlignVertical: "top",
     lineHeight: 24,
   },

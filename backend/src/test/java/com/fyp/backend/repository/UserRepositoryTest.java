@@ -54,6 +54,21 @@ class UserRepositoryTest {
     }
 
     @Test
+    void searchSupportsFamilyNameFirstAndKeepsChatVisibilityRules() {
+        User member = user("小明", "王", "member@example.com", true);
+        member.setVerifiedUser(true);
+        user("小明", "王", "pending@example.com", true);
+        user("Alice", "Wong", "alice@example.com", true);
+        em.flush();
+
+        PageRequest page = PageRequest.of(0, 10);
+        assertEquals(2, userRepository.searchActiveByName("王小明", page).getTotalElements());
+        assertEquals(List.of(member), userRepository.searchActiveVerifiedByName("王小明", page).getContent());
+        assertEquals(1, userRepository.searchActiveByName("wong alice", page).getTotalElements());
+        assertEquals(0, userRepository.searchActiveByName("member@example.com", page).getTotalElements());
+    }
+
+    @Test
     void findByActiveTruePaginatesActiveUsersOnly() {
         for (int i = 0; i < 5; i++) {
             user("User" + i, "L", "u" + i + "@example.com", true);

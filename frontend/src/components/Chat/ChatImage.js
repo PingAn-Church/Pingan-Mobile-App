@@ -38,6 +38,7 @@ const ChatImage = React.memo(function ChatImage({
   message,
   isMe,
   resolveUri,
+  tileSize,
   onPress,
   onLongPress,
 }) {
@@ -73,7 +74,7 @@ const ChatImage = React.memo(function ChatImage({
   // or panoramic shot is shown whole instead of centre-cropped. Until getSize
   // answers, styles.chatImage's square stands in.
   useEffect(() => {
-    if (!uri) return undefined;
+    if (!uri || tileSize) return undefined;
     let active = true;
     Image.getSize(
       uri,
@@ -86,7 +87,7 @@ const ChatImage = React.memo(function ChatImage({
     return () => {
       active = false;
     };
-  }, [uri]);
+  }, [uri, tileSize]);
 
   if (!uri) {
     return <ActivityIndicator size="small" color={isMe ? "#FFFFFF" : "#0A84FF"} />;
@@ -108,6 +109,7 @@ const ChatImage = React.memo(function ChatImage({
           styles.chatImage,
           displaySize,
           isMe ? styles.chatImageSent : styles.chatImageReceived,
+          tileSize && { width: tileSize, height: tileSize, borderRadius: 6 },
         ]}
       />
       {message.pending ? (

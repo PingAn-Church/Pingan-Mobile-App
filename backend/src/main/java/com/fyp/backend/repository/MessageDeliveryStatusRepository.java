@@ -17,6 +17,12 @@ public interface MessageDeliveryStatusRepository extends JpaRepository<MessageDe
 
     long countByUserId(Long userId);
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE message_delivery_status SET status = 'READ', timestamp = CURRENT_TIMESTAMP "
+            + "WHERE user_id = :userId AND status <> 'READ' AND message_id <= :through AND message_id IN "
+            + "(SELECT id FROM messages WHERE conversation_id = :chat AND sender_id <> :userId)", nativeQuery = true)
+    int markThrough(@Param("chat") Long chat, @Param("userId") Long userId, @Param("through") Long through);
+
     // Account-deletion sweep: drop this user's delivery rows across every message
     // (including others' messages they were a recipient of), in one statement.
     @Modifying(flushAutomatically = true, clearAutomatically = true)

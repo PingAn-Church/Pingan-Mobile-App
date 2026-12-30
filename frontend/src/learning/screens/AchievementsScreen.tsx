@@ -1,7 +1,8 @@
 import React, { useCallback } from "react";
 import { View, Text, StyleSheet, FlatList, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useRoute } from "@react-navigation/native";
+import { focusFirst } from "@/utils/focusFirst";
 import { useQuery } from "@tanstack/react-query";
 import { Colors } from "@/constants";
 import { getAchievements, type Achievement } from "@/services/achievementService";
@@ -19,7 +20,8 @@ export default function AchievementsScreen() {
     }, [refetch])
   );
 
-  const achievements = data ?? [];
+  const achievementId = useRoute<any>().params?.achievementId;
+  const achievements = focusFirst(data ?? [], (item) => item.id === achievementId);
   const earnedCount = achievements.filter((a) => a.earned).length;
 
   return (
@@ -41,17 +43,17 @@ export default function AchievementsScreen() {
           data={achievements}
           keyExtractor={(a) => a.id}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => <AchievementRow item={item} />}
+          renderItem={({ item }) => <AchievementRow item={item} selected={item.id === achievementId} />}
         />
       )}
     </View>
   );
 }
 
-function AchievementRow({ item }: { item: Achievement }) {
+function AchievementRow({ item, selected }: { item: Achievement; selected: boolean }) {
   const iconName = (item.icon as keyof typeof Ionicons.glyphMap) || "trophy";
   return (
-    <View style={[styles.card, !item.earned && styles.cardLocked]}>
+    <View style={[styles.card, selected && { borderWidth: 2, borderColor: Colors.secondary }, !item.earned && styles.cardLocked]}>
       <View style={[styles.iconWrap, item.earned && styles.iconWrapEarned]}>
         <Ionicons
           name={item.earned ? iconName : "lock-closed"}

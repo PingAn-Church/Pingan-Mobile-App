@@ -45,5 +45,7 @@ public class FanoutTask {
     private Long conversationId;
     private String conversationType;
     private Long threadId;
+    // Saved chat message or topic reply. Absent on batches queued before this field existed.
+    private Long targetId;
     private boolean respectMute;
 }

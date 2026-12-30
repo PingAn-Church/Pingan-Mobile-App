@@ -1,3 +1,4 @@
+import PersonName from "@/components/PersonName";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
@@ -11,7 +12,7 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useRoute } from "@react-navigation/native";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Colors } from "@/constants";
 import {
@@ -104,7 +105,7 @@ function AttemptCard({ item, onGraded }: { item: PendingAttempt; onGraded: () =>
         {item.quizTitle}
       </Text>
       <Text style={styles.cardMeta}>
-        {item.courseTitle} • {item.studentName} • {i18n.t("attemptN", { n: item.attemptNumber })}
+        {item.courseTitle} • <PersonName parts={item.studentNameParts} fallback={item.studentName} /> • {i18n.t("attemptN", { n: item.attemptNumber })}
         {submitted ? ` • ${submitted}` : ""}
       </Text>
       {item.questions.map((q) => (
@@ -116,6 +117,8 @@ function AttemptCard({ item, onGraded }: { item: PendingAttempt; onGraded: () =>
 
 export default function GradingScreen() {
   const queryClient = useQueryClient();
+  const route = useRoute<any>();
+  const [attemptId, setAttemptId] = useState<string | undefined>(route.params?.attemptId);
   const {
     data,
     isLoading,
@@ -125,9 +128,9 @@ export default function GradingScreen() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ["learning", "grading", "pending"],
+    queryKey: ["learning", "grading", "pending", attemptId],
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => getPendingGrading({ page: Number(pageParam), size: 20 }),
+    queryFn: ({ pageParam }) => getPendingGrading({ page: Number(pageParam), size: 20, attemptId }),
     getNextPageParam: (lastPage) =>
       lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
   });
@@ -165,6 +168,11 @@ export default function GradingScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.heading}>{i18n.t("quizGrading")}</Text>
+        {!!attemptId && (
+          <TouchableOpacity onPress={() => setAttemptId(undefined)} accessibilityRole="button" style={{ paddingVertical: 10 }}>
+            <Text style={{ color: Colors.secondary, fontWeight: "700" }}>{i18n.t("allPendingGrading")}</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {isLoading ? (
@@ -174,7 +182,7 @@ export default function GradingScreen() {
       ) : attempts.length === 0 ? (
         <View style={styles.emptyWrap}>
           <Ionicons name="checkmark-done-circle-outline" size={48} color={Colors.textMuted} />
-          <Text style={styles.empty}>{i18n.t("gradingAllCaughtUp")}</Text>
+          <Text style={styles.empty}>{i18n.t(attemptId ? "gradingNoLongerPending" : "gradingAllCaughtUp")}</Text>
         </View>
       ) : (
         // Points and feedback inputs sit near the bottom of every card, so a

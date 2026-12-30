@@ -713,6 +713,7 @@ public class ConversationService {
 
         // ✅ Remove the participant
         groupConversation.getParticipants().remove(userToRemove);
+        groupConversation.getMemberLabels().remove(userId);
         // Taking the assistant out of the group IS switching it off — the mirror of
         // adding it. The two can no longer disagree because there is only one act.
         if (userToRemove.isBot()) {
@@ -776,6 +777,8 @@ public class ConversationService {
 
         // Remove the current user from the participants list
         groupConversation.getParticipants().remove(currentUser);
+        groupConversation.getMemberLabels().remove(currentUserId);
+        conversationReadStateService.forget(conversationId, currentUserId);
         groupConversation.getAdmins().remove(currentUser);
         groupConversation.setUpdatedAt(now());
 

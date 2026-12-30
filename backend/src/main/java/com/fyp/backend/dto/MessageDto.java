@@ -19,6 +19,7 @@ public class MessageDto {
     private Long messageId;
     private String content;
     private String type;
+    private String albumId;
     private String timestamp;
     private Long conversationId;
     private String conversationType;
@@ -91,6 +92,7 @@ public class MessageDto {
         this.replyToMessageId = quoted == null ? null : quoted.getId();
         this.replyTo = ReplyPreviewDto.of(quoted, viewer);
         this.type = message.getType();
+        this.albumId = "image".equals(type) ? message.getAlbumId() : null;
         this.timestamp = message.getTimestamp().toString();
         this.conversationId = message.getConversation().getId();
         this.conversationType = message.getConversationType();

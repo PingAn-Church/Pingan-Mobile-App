@@ -21,13 +21,16 @@ public class ReportDto {
     private String messageContent;
     private Long senderId;
     private String senderName;
+    private NameParts senderNameParts;
     private Long reporterId;
     private String reporterName;
+    private NameParts reporterNameParts;
     private Timestamp reportedAt;
     private String status;
     private String resolution;
     private Long resolvedById;
     private String resolvedByName;
+    private NameParts resolvedByNameParts;
     private Timestamp resolvedAt;
 
     public static ReportDto from(MessageReport report) {

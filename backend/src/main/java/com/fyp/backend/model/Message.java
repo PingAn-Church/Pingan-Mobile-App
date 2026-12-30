@@ -43,6 +43,9 @@ public class Message {
     @Column(columnDefinition = "text")
     private String content;
 
+    @Column(name = "album_id", length = 36)
+    private String albumId;
+
     private String type;  // "text", "image", etc.
 
     private String conversationType;  // ✅ New column (group/private)
@@ -165,6 +168,10 @@ public class Message {
     public Message(MessageDto messageDto, Conversation conversation, User sender, String timestampStr) {
         this.content = messageDto.getContent();
         this.type = messageDto.getType();
+        // Each photo stays an ordinary image for older readers.
+        if ("image".equals(type) && messageDto.getAlbumId() != null) {
+            this.albumId = java.util.UUID.fromString(messageDto.getAlbumId()).toString();
+        }
         this.conversation = conversation;
         this.sender = sender;
         this.conversationType = messageDto.getConversationType(); // Assign conversationType

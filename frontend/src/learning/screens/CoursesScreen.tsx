@@ -1,3 +1,4 @@
+import PersonName from "@/components/PersonName";
 import React, { useContext, useMemo, useState } from "react";
 import {
   View,
@@ -43,7 +44,7 @@ export function CourseCard({
           {course.title}
         </Text>
         <Text style={styles.cardInstructor} numberOfLines={1}>
-          {course.instructorName}
+          <PersonName parts={course.instructorNameParts} fallback={course.instructorName} />
         </Text>
         <View style={styles.cardMetaRow}>
           <Ionicons name="star" size={14} color={Colors.starGold} />
@@ -105,7 +106,7 @@ export default function CoursesScreen() {
             <Ionicons name="school-outline" size={16} color={Colors.white} />
             <Text style={styles.quickText}>{i18n.t("myLearning")}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.quickBtnGhost} onPress={() => navigation.navigate("Wishlist")}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={i18n.t("wishlist")} style={styles.quickBtnGhost} onPress={() => navigation.navigate("Wishlist")}>
             <Ionicons name="heart-outline" size={18} color={Colors.textSecondary} />
           </TouchableOpacity>
         </View>}
@@ -123,6 +124,8 @@ export default function CoursesScreen() {
           return (
             <TouchableOpacity
               key={chip.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
               style={[styles.chip, active && styles.chipActive]}
               onPress={() => setActiveCategory(value)}
             >
@@ -135,7 +138,12 @@ export default function CoursesScreen() {
       {coursesQuery.isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={Colors.secondary} />
       ) : coursesQuery.isError ? (
-        <Text style={styles.empty}>{i18n.t("coursesLoadFailed")}</Text>
+        <View style={{ alignItems: "center", gap: 12 }}>
+          <Text style={styles.empty}>{i18n.t("coursesLoadFailed")}</Text>
+          <TouchableOpacity style={styles.quickBtn} onPress={() => coursesQuery.refetch()}>
+            <Text style={styles.quickText}>{i18n.t("retry")}</Text>
+          </TouchableOpacity>
+        </View>
       ) : courses.length === 0 ? (
         <Text style={styles.empty}>{i18n.t("noCoursesAvailable")}</Text>
       ) : (
@@ -174,6 +182,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
     paddingHorizontal: 18,
     paddingTop: 16,
   },
@@ -198,9 +208,11 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: Colors.backgroundGray,
   },
-  chipsRow: { maxHeight: 56 },
+  chipsRow: { flexGrow: 0, flexShrink: 0 },
   chipsContent: { paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
   chip: {
+    justifyContent: "center",
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,

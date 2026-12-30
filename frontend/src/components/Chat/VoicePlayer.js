@@ -1,11 +1,38 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { View, TouchableOpacity, Text, StyleSheet, ActivityIndicator } from "react-native";
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from "expo-audio";
 import { Ionicons } from "@expo/vector-icons";
 import { getConversationDownloadUrl } from "../../service/OSSService";
 import { getLocalUri as getCachedMedia } from "../../service/MediaCacheService";
 
-const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
+import { useAppPreferences } from "../../context/AppPreferencesContext";
+import { useIsFocused } from "@react-navigation/native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import i18n from "../../../i18n";
+
+let active = null;
+const mounted = new Map();
+export function pauseChatAudio() {
+  const previous = active;
+  active = null;
+  try { previous?.pause(); } catch { /* already released */ }
+}
+
+const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false, viewerId, messageId, nextVoiceId }) => {
+  const focused = useIsFocused();
+  const { preferences } = useAppPreferences();
+  const autoPlay = preferences?.autoPlayVoice;
+  const [rate, setRate] = useState(1);
+  const [unheard, setUnheard] = useState(false);
+  const width = useRef(1);
+  const key = "chat.heard." + viewerId + "." + conversationId + ".";
+  useEffect(() => {
+    let current = true;
+    if (!isMe && messageId) AsyncStorage.getItem(key + messageId).then(value => {
+      if (current) setUnheard(!value);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [isMe, key, messageId]);
   const [resolvedAudioUrl, setResolvedAudioUrl] = useState(null);
   const waveformBars = useMemo(() => [4, 8, 12, 16, 10, 6, 9, 14, 18, 13, 8, 5, 10, 15, 12, 7], []);
 
@@ -62,7 +89,7 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
   // the old didJustFinish reset.
   const positionSeconds = status.didJustFinish ? 0 : status.currentTime || 0;
 
-  const handlePlayPause = async () => {
+  const handlePlayPause = async (speed = rate) => {
     if (!resolvedAudioUrl) {
       console.warn("Audio URL not resolved yet");
       return;
@@ -70,10 +97,12 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
 
     try {
       if (isPlaying) {
-        player.pause();
+        pauseChatAudio();
         return;
       }
 
+      pauseChatAudio();
+      active = player;
       await setAudioModeAsync({
         allowsRecording: false,
         playsInSilentMode: true,
@@ -85,10 +114,41 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
         await player.seekTo(0);
       }
 
+      if (active !== player) return;
+      player.setPlaybackRate(speed);
+      setRate(speed);
       player.play();
+      if (!isMe) {
+        setUnheard(false);
+        AsyncStorage.setItem(key + messageId, "1").catch(() => {});
+      }
     } catch (error) {
       console.error("Error playing sound:", error);
     }
+  };
+
+  const play = useRef(null);
+  play.current = handlePlayPause;
+  useEffect(() => {
+    if (!focused || !messageId) return;
+    const id = key + messageId;
+    mounted.set(id, play);
+    return () => {
+      if (active === player) pauseChatAudio();
+      if (mounted.get(id) === play) mounted.delete(id);
+    };
+  }, [key, focused, player, messageId]);
+
+  useEffect(() => {
+    if (!status.didJustFinish || active !== player) return;
+    active = null;
+    if (autoPlay && nextVoiceId && focused) mounted.get(key + nextVoiceId)?.current(rate);
+  }, [status.didJustFinish, player, focused, autoPlay, key, nextVoiceId, rate]);
+
+  const changeRate = () => {
+    const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;
+    player.setPlaybackRate(next);
+    setRate(next);
   };
 
   const progressRatio = totalSeconds > 0 ? Math.min(1, Math.max(0, positionSeconds / totalSeconds)) : 0;
@@ -120,7 +180,8 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
   return (
     <View style={styles.container}>
       <TouchableOpacity
-        onPress={handlePlayPause}
+        onPress={() => handlePlayPause()}
+        accessibilityLabel={i18n.t("chatPlayVoice")}
         disabled={isLoading}
         style={[styles.playButton, { backgroundColor: palette.playButtonBg }]}
         activeOpacity={0.86}
@@ -133,7 +194,14 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
       </TouchableOpacity>
 
       <View style={styles.waveformContainer}>
-        <View style={[styles.waveRow, { backgroundColor: palette.waveRowBg }]}>
+        <TouchableOpacity activeOpacity={0.8} disabled={isLoading}
+          accessibilityLabel={i18n.t("chatSeekVoice")}
+          onLayout={e => { width.current = e.nativeEvent.layout.width; }}
+          onPress={e => {
+            const ratio = Math.max(0, Math.min(1, e.nativeEvent.locationX / width.current));
+            player.seekTo(ratio * totalSeconds).catch(() => {});
+          }}>
+        <View pointerEvents="none" style={[styles.waveRow, { backgroundColor: palette.waveRowBg }]}>
           {waveformBars.map((height, index) => (
             <View
               key={`bar-${index}`}
@@ -145,12 +213,18 @@ const VoicePlayer = ({ audioUrl, duration, conversationId, isMe = false }) => {
             />
           ))}
         </View>
+        </TouchableOpacity>
         <View style={styles.timeRow}>
+          {unheard && <View accessibilityLabel={i18n.t("chatVoiceNew")} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#EE5C42", marginRight: 4 }} />}
           <Text style={[styles.currentTimeText, { color: palette.currentTime }]}>{displayPosition}</Text>
           <View style={[styles.timeDividerDot, { backgroundColor: palette.divider }]} />
           <Text style={[styles.totalTimeText, { color: palette.totalTime }]}>{displayDuration}</Text>
         </View>
       </View>
+      <TouchableOpacity onPress={changeRate} disabled={isLoading} hitSlop={6}
+        accessibilityLabel={i18n.t("chatVoiceSpeed") + " " + rate} style={{ paddingLeft: 6 }}>
+        <Text style={{ color: palette.currentTime, fontWeight: "700", fontSize: 13 }}>{rate}×</Text>
+      </TouchableOpacity>
     </View>
   );
 };

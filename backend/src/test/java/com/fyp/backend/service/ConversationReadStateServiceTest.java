@@ -36,6 +36,7 @@ class ConversationReadStateServiceTest {
     @Mock private ConversationReadStateRepository readStateRepository;
     @Mock private MessageRepository messageRepository;
 
+    @Mock private com.fyp.backend.repository.ScheduledChatRepository scheduled;
     @InjectMocks private ConversationReadStateService conversationReadStateService;
 
     @Test

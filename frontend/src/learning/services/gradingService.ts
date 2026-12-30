@@ -1,3 +1,4 @@
+import type { NameParts } from "../types";
 import apiService from "./apiService";
 
 const str = (v: any, d = ""): string => (v == null ? d : String(v));
@@ -21,6 +22,7 @@ export interface PendingAttempt {
   courseId: string;
   courseTitle: string;
   studentName: string;
+  studentNameParts?: NameParts | null;
   attemptNumber: number;
   submittedAt: string | null;
   questions: PendingQuestion[];
@@ -40,13 +42,16 @@ export const getPendingGrading = async ({
   page = 0,
   size = 20,
   courseId,
+  attemptId,
 }: {
   page?: number;
   size?: number;
   courseId?: string;
+  attemptId?: string;
 } = {}): Promise<PagedPendingAttempts> => {
   const params: Record<string, string> = { page: String(page), size: String(size) };
   if (courseId) params.courseId = courseId;
+  if (attemptId) params.attemptId = attemptId;
   const res = await apiService.get<any>("/getPendingGrading", params);
   const data = res?.data ?? res ?? [];
   const items = (Array.isArray(data) ? data : []).map((a: any) => ({
@@ -56,6 +61,7 @@ export const getPendingGrading = async ({
     courseId: str(a.course_id),
     courseTitle: str(a.course_title, "Course"),
     studentName: str(a.student_name, "Learner"),
+    studentNameParts: a.student_name_parts,
     attemptNumber: num(a.attempt_number, 1),
     submittedAt: a.submitted_at ?? null,
     questions: (Array.isArray(a.questions) ? a.questions : []).map((q: any) => ({

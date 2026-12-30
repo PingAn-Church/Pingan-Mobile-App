@@ -6,6 +6,7 @@ import {
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
@@ -32,7 +33,9 @@ function ProgressBar({ value }: { value: number }) {
 
 export default function MyCoursesScreen() {
   const navigation = useNavigation<any>();
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { width, fontScale } = useWindowDimensions();
+  const narrow = width / fontScale < 250;
+  const { data, isLoading, isError, isRefetching, refetch } = useQuery({
     queryKey: ["learning", "my-courses"],
     queryFn: getMyCourses,
   });
@@ -70,47 +73,58 @@ export default function MyCoursesScreen() {
     </TouchableOpacity>
   );
 
-  return (
-    <View style={styles.container}>
+  const header = (
+    <>
       <Text style={styles.heading}>{i18n.t("myLearning")}</Text>
       {stats && (
-        <View style={styles.statsRow}>
-          <Stat label={i18n.t("enrolled")} value={stats.totalEnrollments} />
-          <Stat label={i18n.t("completed")} value={stats.completedCourses} />
-          <Stat label={i18n.t("avgProgress")} value={`${Math.round(stats.averageProgress)}%`} />
+        <View style={[styles.statsRow, narrow && styles.stackedStats]}>
+          <Stat narrow={narrow} label={i18n.t("enrolled")} value={stats.totalEnrollments} />
+          <Stat narrow={narrow} label={i18n.t("completed")} value={stats.completedCourses} />
+          <Stat narrow={narrow} label={i18n.t("avgProgress")} value={`${Math.round(stats.averageProgress)}%`} />
         </View>
       )}
 
       <View style={styles.hubRow}>
         {HUB_LINKS.map((l) => (
           <TouchableOpacity key={l.route} style={styles.hubBtn} onPress={() => navigation.navigate(l.route)}>
-            <Ionicons name={l.icon} size={20} color={Colors.secondary} />
+            <Ionicons name={l.icon} size={20} color={Colors.white} />
             <Text style={styles.hubLabel}>{i18n.t(l.labelKey)}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {isLoading ? (
+    </>
+  );
+
+  return (
+    <FlatList
+      style={styles.container}
+      data={courses}
+      keyExtractor={(i) => i.id}
+      renderItem={renderItem}
+      ListHeaderComponent={header}
+      onRefresh={() => refetch()}
+      refreshing={isRefetching}
+      contentContainerStyle={styles.list}
+      ListEmptyComponent={isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={Colors.secondary} />
-      ) : isError ? (
-        <Text style={styles.empty}>{i18n.t("myCoursesLoadFailed")}</Text>
-      ) : courses.length === 0 ? (
-        <Text style={styles.empty}>{i18n.t("noEnrolledCourses")}</Text>
       ) : (
-        <FlatList
-          data={courses}
-          keyExtractor={(i) => i.id}
-          renderItem={renderItem}
-          contentContainerStyle={styles.list}
-        />
+        <View style={{ alignItems: "center", gap: 12 }}>
+          <Text style={styles.empty}>{i18n.t(isError ? "myCoursesLoadFailed" : "noEnrolledCourses")}</Text>
+          {isError && (
+            <TouchableOpacity onPress={() => refetch()} style={styles.retryBtn}>
+              <Text style={styles.hubLabel}>{i18n.t("retry")}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       )}
-    </View>
+    />
   );
 }
 
-function Stat({ label, value }: { label: string; value: number | string }) {
+function Stat({ label, value, narrow }: { label: string; value: number | string; narrow: boolean }) {
   return (
-    <View style={styles.stat}>
+    <View style={narrow ? styles.statLine : styles.stat}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
@@ -121,23 +135,28 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.primary },
   heading: { fontSize: 26, fontWeight: "800", color: Colors.textPrimary, padding: 18, paddingBottom: 8 },
   statsRow: { flexDirection: "row", gap: 10, paddingHorizontal: 18, marginBottom: 8 },
+  stackedStats: { flexDirection: "column", gap: 6, marginBottom: 18 },
+  statLine: { flexDirection: "row-reverse", justifyContent: "space-between", gap: 12, alignItems: "center" },
   stat: { flex: 1, backgroundColor: Colors.backgroundGray, borderRadius: 12, padding: 12, alignItems: "center" },
   statValue: { color: Colors.textPrimary, fontSize: 18, fontWeight: "800" },
-  statLabel: { color: Colors.textSecondary, fontSize: 11, marginTop: 2 },
-  hubRow: { flexDirection: "row", gap: 10, paddingHorizontal: 18, marginBottom: 10 },
+  statLabel: { flexShrink: 1, textAlign: "center", color: Colors.textSecondary, fontSize: 11, marginTop: 2 },
+  hubRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 14, marginBottom: 20 },
+  retryBtn: { backgroundColor: Colors.secondary, padding: 12, borderRadius: 12 },
   hubBtn: {
-    flex: 1,
+    flexGrow: 1,
+    maxWidth: "100%",
+    paddingHorizontal: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: Colors.backgroundGray,
+    backgroundColor: Colors.textInputBg,
     borderRadius: 12,
     paddingVertical: 12,
   },
-  hubLabel: { color: Colors.textSecondary, fontSize: 12, fontWeight: "600" },
-  list: { padding: 14, paddingBottom: 40 },
-  card: { flexDirection: "row", backgroundColor: Colors.backgroundGray, borderRadius: 12, overflow: "hidden", marginBottom: 12 },
+  hubLabel: { flexShrink: 1, color: Colors.textSecondary, fontSize: 12, fontWeight: "600" },
+  list: { paddingBottom: 40 },
+  card: { marginHorizontal: 14, flexDirection: "row", backgroundColor: Colors.textInputBg, borderRadius: 12, overflow: "hidden", marginBottom: 12 },
   thumb: { width: 110, height: 110, backgroundColor: Colors.gray800 },
   cardBody: { flex: 1, padding: 12, justifyContent: "center" },
   cardTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: "700" },

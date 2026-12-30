@@ -35,7 +35,7 @@ export const Colors = {
   // Text Colors (semantic)
   textPrimary: '#FFFFFF',    // Main text on dark backgrounds
   textSecondary: '#D4D4D4',  // Secondary text
-  textMuted: '#636363',      // Muted/disabled text
+  textMuted: '#B7B7C5',      // Muted/disabled text
   textWarning: '#ff6b6b',    // Warning text
   
   // Interactive Colors

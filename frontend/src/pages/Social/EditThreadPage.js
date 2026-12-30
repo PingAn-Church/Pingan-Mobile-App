@@ -101,8 +101,6 @@ const EditThreadPage = ({ route }) => {
       bottomOffset={24}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.header}>{i18n.t("editThread")}</Text>
-
       <TextInput
         placeholder={i18n.t("threadTitle")}
         value={title}
@@ -146,12 +144,6 @@ const EditThreadPage = ({ route }) => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 20, paddingBottom: 40 },
-  header: {
-    fontSize: 24,
-    fontWeight: "bold",
-    marginBottom: 24,
-    textAlign: "center",
-  },
   input: {
     borderWidth: 1,
     borderColor: "#ccc",

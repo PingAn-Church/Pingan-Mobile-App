@@ -10,6 +10,13 @@ export const naturalSizeFromLoadEvent = (event) => {
   const native = event?.nativeEvent;
   const width = native?.source?.width ?? native?.target?.naturalWidth;
   const height = native?.source?.height ?? native?.target?.naturalHeight;
-  if (!(width > 0) || !(height > 0)) return null;
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  if (width === 1 && height === 1) return null; // Android transparent placeholder
   return { width, height };
+};
+
+// Limit tall posters by narrowing the whole frame, keeping the original ratio.
+export const fittedImageFrame = (ratio, maxWidth, maxHeight) => {
+  const width = Math.min(maxWidth, maxHeight * ratio);
+  return { width, height: width / ratio };
 };

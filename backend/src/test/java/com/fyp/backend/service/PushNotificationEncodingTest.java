@@ -147,21 +147,35 @@ class PushNotificationEncodingTest {
     void quotesAndBracketsNoLongerProduceMalformedJson() throws Exception {
         // parse() runs readTree, which throws if the payload is not valid JSON.
         HttpEntity<?> entity = capturePush(() -> pushNotificationService.notifyLearningEvent(
-                RECIPIENT, "push.learning.enrolled.title", "push.learning.enrolled.body",
+                RECIPIENT, "enrolled", 18L,
                 "Prayer \"101\""));
 
         assertEquals("您已报名《Prayer \"101\"》，开始学习吧！", parse(entity).path("body").asText());
     }
 
     @Test
+    void quizPushPreservesTheSpecificSubmissionAlongsideTheLegacyQuizId() throws Exception {
+        HttpEntity<?> entity = capturePush(() -> pushNotificationService.notifyQuizGraded(
+                RECIPIENT, 18L, 91L, "push.learning.quizPassed.title", "push.learning.quizPassed.body",
+                "90", "Prayer 101"));
+        JsonNode data = parse(entity).path("data");
+        assertEquals("quiz-graded", data.path("conversationType").asText());
+        assertEquals("18", data.path("conversationId").asText());
+        assertEquals("91", data.path("attemptId").asText());
+    }
+
+    @Test
     void learningPushOmitsTheAbsentConversationId() throws Exception {
         HttpEntity<?> entity = capturePush(() -> pushNotificationService.notifyLearningEvent(
-                RECIPIENT, "push.learning.quizPassed.title", "push.learning.quizPassed.body",
+                RECIPIENT, "quizPassed", 18L,
                 "90", "Prayer 101"));
 
         JsonNode data = parse(entity).path("data");
         assertFalse(data.has("conversationId"), "a null id must not ship as the string \"null\"");
         assertEquals("learning", data.path("conversationType").asText());
+        assertEquals("quizPassed", data.path("learningEvent").asText());
+        assertEquals("18", data.path("targetId").asText());
+        assertEquals(String.valueOf(RECIPIENT), data.path("recipientId").asText());
     }
 
     @Test
@@ -183,7 +197,7 @@ class PushNotificationEncodingTest {
         // leaves whatever the OS is already showing untouched — sending 0 here
         // would clear a legitimate unread count.
         HttpEntity<?> entity = capturePush(() -> pushNotificationService.notifyLearningEvent(
-                RECIPIENT, "push.learning.achievement.title", "push.learning.achievement.body",
+                RECIPIENT, "achievement", 18L,
                 "Faithful Reader"));
 
         assertFalse(parse(entity).has("badge"), "learning pushes must not set a badge");
@@ -236,7 +250,7 @@ class PushNotificationEncodingTest {
         // Learning events reuse conversationId for course/quiz ids. Collapsing on
         // that would let an achievement silently replace a graded-quiz notice.
         JsonNode payload = parse(capturePush(() -> pushNotificationService.notifyLearningEvent(
-                RECIPIENT, "push.learning.achievement.title", "push.learning.achievement.body",
+                RECIPIENT, "achievement", 18L,
                 "Faithful Reader")));
 
         assertFalse(payload.has("tag"), "learning events are distinct and must not replace each other");

@@ -92,7 +92,9 @@ const previewOf = (content) => {
 // be read as device-local and display 8 hours early for UTC+8 users).
 const formatDateTime = (isoDate) => {
   const date = parseServerDate(isoDate);
-  return date ? date.toLocaleString() : "";
+  return date ? date.toLocaleString(i18n.locale, {
+    year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+  }) : "";
 };
 
 const ThreadHomePage = () => {
@@ -270,31 +272,6 @@ const ThreadHomePage = () => {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>{i18n.t("threadsAndTopics")}</Text>
-
-      {/* <FlatList
-        data={threads}
-        keyExtractor={(item) => item.id.toString()}
-        refreshing={refreshing}
-        onRefresh={() => loadThreads(true)} // smoother pull-to-refresh
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.threadItem}
-            onPress={() => handleThreadPress(item)}
-          >
-            <Text style={styles.threadTitle}>{item.title}</Text>
-            <Text style={styles.threadContent}>
-              {previewOf(item.content)}
-            </Text>
-            <View style={styles.metaRow}>
-              <Text style={styles.threadMeta}>
-                by {formatName(item.createdByFirstName, item.createdByLastName) || item.createdByName}
-              </Text>
-              <Text style={styles.threadMeta}>{formatDateTime(item.createdAt)}</Text>
-            </View>
-          </TouchableOpacity>
-        )}
-      /> */}
       {threads.length === 0 ? (
         <Text
           style={{ textAlign: "center", marginVertical: 40, color: "#888" }}
@@ -343,29 +320,29 @@ const ThreadHomePage = () => {
                   </>
                 )}
                 <View style={styles.metaRow}>
-                  <Text style={styles.threadMeta}>
-                    {i18n.t("by")} {formatName(item.createdByFirstName, item.createdByLastName) || item.createdByName}
-                  </Text>
-                  <View style={styles.metaRight}>
+                  <View style={styles.metaText}>
+                    <Text style={styles.threadMeta}>
+                      {i18n.t("by")} {formatName(item.createdByFirstName, item.createdByLastName) || item.createdByName}
+                    </Text>
                     <Text style={styles.threadMeta}>
                       {formatDateTime(item.createdAt)}
                     </Text>
-                    {/* Topics are silent unless you ask for them; this is the ask. */}
-                    <TouchableOpacity
-                      onPress={() => toggleSubscription(item)}
-                      style={styles.bellButton}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel={i18n.t(
-                        item.subscribed ? "unfollowTopic" : "followTopic"
-                      )}
-                    >
-                      <Ionicons
-                        name={item.subscribed ? "notifications" : "notifications-off-outline"}
-                        size={19}
-                        color={item.subscribed ? "#f59e0b" : "#9ca3af"}
-                      />
-                    </TouchableOpacity>
                   </View>
+                  {/* Topics are silent unless you ask for them; this is the ask. */}
+                  <TouchableOpacity
+                    onPress={() => toggleSubscription(item)}
+                    style={styles.bellButton}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel={i18n.t(
+                      item.subscribed ? "unfollowTopic" : "followTopic"
+                    )}
+                  >
+                    <Ionicons
+                      name={item.subscribed ? "notifications" : "notifications-off-outline"}
+                      size={19}
+                      color={item.subscribed ? "#f59e0b" : "#9ca3af"}
+                    />
+                  </TouchableOpacity>
                 </View>
               </TouchableOpacity>
             );
@@ -388,7 +365,6 @@ const ThreadHomePage = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16, backgroundColor: "#fff" },
-  header: { fontSize: 26, fontWeight: "bold", marginBottom: 20 },
   threadItem: {
     padding: 16,
     backgroundColor: "#ffffff",
@@ -401,8 +377,8 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  metaRight: { flexDirection: "row", alignItems: "center", gap: 10 },
-  bellButton: { padding: 2 },
+  metaText: { flex: 1 },
+  bellButton: { padding: 10 },
   threadCover: {
     width: "100%",
     aspectRatio: 16 / 9,
@@ -426,7 +402,8 @@ const styles = StyleSheet.create({
   },
   metaRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
   },
   threadMeta: {
     fontSize: 13,

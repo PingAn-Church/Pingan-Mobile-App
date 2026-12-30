@@ -80,6 +80,7 @@ public class UserAccountDeletionService {
     // Chat
     @Autowired private PrivateConversationRepository privateConversationRepository;
     @Autowired private GroupConversationRepository groupConversationRepository;
+    @Autowired private com.fyp.backend.repository.ScheduledChatRepository scheduled;
     @Autowired private MessageRepository messageRepository;
     @Autowired private MessageDeliveryStatusRepository messageDeliveryStatusRepository;
     @Autowired private ConversationReadStateRepository conversationReadStateRepository;
@@ -208,6 +209,7 @@ public class UserAccountDeletionService {
 
         messageDeliveryStatusRepository.deleteByUserId(userId);
         conversationReadStateRepository.deleteByUserId(userId);
+        scheduled.deleteByOwnerId(userId);
         messageRepository.deleteMentionReferencesByUserId(userId);
         messageReactionRepository.deleteByUserId(userId);
         // Their votes, and the sign-up entries they added (with any votes on those).
@@ -352,6 +354,7 @@ public class UserAccountDeletionService {
      * flushed before the context is cleared.
      */
     private void purgeUserFromGroup(GroupConversation g, Long userId, boolean deleteOwnMessages) {
+        g.getMemberLabels().remove(userId);
         List<User> participants = g.getParticipants();
         if (participants != null) {
             participants.removeIf(u -> userId.equals(u.getId()));

@@ -105,6 +105,7 @@ export default function MessageBubble({
   item,
   previous,
   currentUserId,
+  nextVoiceId,
   conversationType,
   conversationId,
   language,
@@ -115,6 +116,8 @@ export default function MessageBubble({
   onOpenImage,
   onLongPress,
   onOpenProfile,
+  onMention,
+  memberLabel,
   onOpenEvent,
   onReply,
   onQuotePress,
@@ -275,6 +278,14 @@ export default function MessageBubble({
             {i18n.t("reportedPendingReview")}
           </Text>
         </View>
+      ) : isImage && item.photos ? (
+        <View style={{ width: 196, flexDirection: "row", flexWrap: "wrap", gap: 3 }}>
+          {item.photos.map(photo => (
+            <ChatImage key={photo.messageId} message={photo} isMe={isMe}
+              tileSize={item.photos.length > 4 ? 63 : 96} resolveUri={resolveImageUrl}
+              onPress={onOpenImage} onLongPress={onLongPress} />
+          ))}
+        </View>
       ) : isImage ? (
         <ChatImage
           message={item}
@@ -325,6 +336,9 @@ export default function MessageBubble({
               >
                 <VoicePlayer
                   audioUrl={audioUrl}
+                  viewerId={currentUserId}
+                  messageId={item.messageId}
+                  nextVoiceId={nextVoiceId}
                   duration={duration}
                   conversationId={conversationId}
                   isMe={isMe}
@@ -517,6 +531,8 @@ export default function MessageBubble({
         ) : (
           <TouchableOpacity
             onPress={() => onOpenProfile?.(item.senderId)}
+            onLongPress={onMention ? () => onMention(item.senderId, senderName) : undefined}
+            accessibilityHint={onMention ? i18n.t("chatHoldMention") : undefined}
             accessibilityRole="button"
             accessibilityLabel={senderName}
           >
@@ -545,10 +561,15 @@ export default function MessageBubble({
               </View>
             </View>
           ) : (
-            <TouchableOpacity onPress={() => onOpenProfile?.(item.senderId)}>
+            <TouchableOpacity style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", alignItems: "center" }}
+              onPress={() => onOpenProfile?.(item.senderId)}>
               <Text style={styles.groupSenderName} numberOfLines={1}>
                 {senderName}
               </Text>
+              {!!memberLabel && (
+                <Text numberOfLines={1} style={{ color: "#166357", backgroundColor: "#D5F0E8",
+                  borderRadius: 7, paddingHorizontal: 6, paddingVertical: 2, fontSize: 12, fontWeight: "600" }}>{memberLabel}</Text>
+              )}
             </TouchableOpacity>
           ))}
         {bubble}

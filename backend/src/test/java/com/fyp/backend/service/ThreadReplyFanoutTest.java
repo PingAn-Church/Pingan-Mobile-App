@@ -80,12 +80,12 @@ class ThreadReplyFanoutTest {
         service.addReply(ThreadReplyDto.builder().threadId(7L).content("Reply").build(),
                 "Bearer token");
 
-        verify(fanoutPublisher, never()).publishTopic(any(), any(), any(), any());
+        verify(fanoutPublisher, never()).publishTopic(any(), any(), any(), any(), any());
         for (TransactionSynchronization synchronization
                 : TransactionSynchronizationManager.getSynchronizations()) {
             synchronization.afterCommit();
         }
         verify(fanoutPublisher).publishTopic(
-                eq(List.of(2L)), any(LocalizedText.class), any(LocalizedText.class), eq(7L));
+                eq(List.of(2L)), any(LocalizedText.class), any(LocalizedText.class), eq(7L), eq(9L));
     }
 }

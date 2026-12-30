@@ -1,14 +1,11 @@
-import React, { useCallback, useEffect, useContext, useState, useRef } from "react";
+import { Action, AdminCollection, CollectionBar, Filters, colors, ui, useAdminList } from "./AdminUI";
+import React, { useEffect, useContext, useState, useRef } from "react";
 import {
   View,
   Text,
-  FlatList,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   TextInput,
-  Button,
-  ScrollView,
   Switch,
   Animated,
   LayoutAnimation,
@@ -16,6 +13,7 @@ import {
 } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import { localDayString, parseLocalDay, timeInputValue } from "../../utils/calendarDate";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
   getAllEvents,
@@ -23,6 +21,7 @@ import {
   updateEvent,
   deleteEvent,
 } from "../../service/EventService";
+import { chatRequest } from "../../service/chatExtras";
 import { confirmAction } from "../../utils/confirmAction";
 import i18n from "../../../i18n";
 import { LanguageContext } from "../../context/LanguageContext";
@@ -45,36 +44,13 @@ const formatWebTimeToAMPM = (timeString) => {
   });
 };
 
-// MOVE THIS TO THE TOP, ABOVE ManageEventsPage
 const convertToDateTime = (dateString, timeString) => {
-  if (!dateString || !timeString) return null;
-
-  try {
-    let hours, minutes;
-    const isAmPm = timeString.toUpperCase().includes("AM") || timeString.toUpperCase().includes("PM");
-
-    if (!isAmPm) {
-      const parts = timeString.split(":");
-      if (parts.length !== 2) return null;
-      hours = parseInt(parts[0], 10);
-      minutes = parseInt(parts[1], 10);
-    } else {
-      const match = timeString.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-      if (!match) return null;
-      hours = parseInt(match[1], 10);
-      minutes = parseInt(match[2], 10);
-      const modifier = match[3].toUpperCase();
-      if (modifier === "PM" && hours !== 12) hours += 12;
-      if (modifier === "AM" && hours === 12) hours = 0;
-    }
-
-    const eventDateTime = new Date(dateString);
-    if (isNaN(eventDateTime.getTime())) return null;
-    eventDateTime.setHours(hours, minutes, 0, 0);
-    return eventDateTime;
-  } catch (e) {
-    return null;
-  }
+  const date = dateString ? parseLocalDay(dateString) : new Date();
+  const time = timeInputValue(timeString);
+  if (!date || !time) return null;
+  const [hours, minutes] = time.split(":").map(Number);
+  date.setHours(hours, minutes, 0, 0);
+  return date;
 };
 
 /**
@@ -140,46 +116,14 @@ function SegmentedChoice({ options, value, onChange }) {
 
 export default function ManageEventsPage() {
   const navigation = useNavigation();
-  const [upcomingEvents, setUpcomingEvents] = useState([]);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
   const { language } = useContext(LanguageContext);
+  const [status, setStatus] = useState("upcoming");
+  const list = useAdminList(["events", status], (page) =>
+    getAllEvents({ status, page, size: 20, sort: status === "past" ? "startAt,desc" : "startAt,asc" }));
 
   useEffect(() => {
-    navigation.setOptions({
-      title: i18n.t("manageUpcomingEvents"),
-      headerBackTitle: i18n.t("back"),
-    });
-  }, [language]);
-
-  const loadEvents = useCallback(async (nextPage = 0, replace = false) => {
-    if (loading && !replace) return;
-    setLoading(true);
-    try {
-      const response = await getAllEvents({
-        status: "upcoming",
-        page: nextPage,
-        size: 20,
-        sort: "startAt,asc",
-      });
-      const items = Array.isArray(response?.data) ? response.data : [];
-      setUpcomingEvents((prev) =>
-        replace ? items : [...prev, ...items.filter((event) => !prev.some((p) => p.id === event.id))]
-      );
-      setPage(Number.isFinite(Number(response?.pagination?.page)) ? Number(response.pagination.page) : nextPage);
-      setHasMore(Boolean(response?.pagination?.hasMore));
-    } catch (err) {
-      console.error("Failed to load events:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [loading]);
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener("focus", () => loadEvents(0, true));
-    return unsubscribe;
-  }, [navigation, loadEvents]);
+    navigation.setOptions({ title: i18n.t("manageEvents"), headerBackTitle: i18n.t("back") });
+  }, [navigation, language]);
 
   const handleDelete = async (eventId) => {
     const confirmed = await confirmAction({
@@ -194,56 +138,45 @@ export default function ManageEventsPage() {
 
     try {
       await deleteEvent(eventId);
-      loadEvents(0, true);
+      list.refresh();
     } catch (err) {
-      console.error("Failed to delete:", err);
+      showAlert(i18n.t("error"), i18n.t("somethingWentWrong"));
     }
   };
 
-  const renderItem = ({ item }) => (
-    <TouchableOpacity
-      style={styles.eventItem}
-      onPress={() => navigation.navigate("EventForm", { event: item })}
-    >
-      <View>
-        <Text style={styles.title}>{item.title}</Text>
-        <Text style={styles.subtitle}>
-          {item.date} | {item.startTime} - {item.endTime}
-        </Text>
-        <Text style={styles.subtitle}>{item.location}</Text>
-        {item.registrationEnabled && (
-          <Text style={styles.registrationLine}>
-            {i18n.t("eventRegistration")} · {formatRegisteredCount(item)}
-          </Text>
-        )}
-      </View>
-      <TouchableOpacity onPress={() => handleDelete(item.id)}>
-        <Ionicons name="trash-outline" size={24} color="red" />
-      </TouchableOpacity>
-    </TouchableOpacity>
-  );
-
   return (
-    <View style={styles.container}>
-      <FlatList
-        data={upcomingEvents}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={renderItem}
-        contentContainerStyle={{ paddingBottom: 80 }}
-        onEndReached={() => {
-          if (!loading && hasMore) loadEvents(page + 1, false);
-        }}
-        onEndReachedThreshold={0.3}
-        ListFooterComponent={loading ? <ActivityIndicator style={{ marginVertical: 12 }} /> : null}
-        ListEmptyComponent={!loading ? <Text style={styles.noData}>{i18n.t("noUpcomingEvents")}</Text> : null}
-      />
-      <TouchableOpacity
-        style={styles.createButton}
-        onPress={() => navigation.navigate("EventForm")}
-      >
-        <Text style={styles.buttonText}>+ {i18n.t("createEvent")}</Text>
-      </TouchableOpacity>
-    </View>
+    <AdminCollection list={list} empty={i18n.t("noEvents")} toolbar={
+      <>
+        <CollectionBar label={i18n.t("createEvent")} count={list.total} onRefresh={list.refresh}
+          onAdd={() => navigation.navigate("EventForm")} />
+        <Filters options={["upcoming", "past"].map((key) => ({ key, label: i18n.t(key) }))}
+          value={status} onChange={setStatus} />
+      </>
+    } renderItem={({ item }) => (
+      <View style={ui.card}>
+        <View style={ui.row}>
+          <Ionicons name="calendar-outline" size={19} color={colors.teal} />
+          <Text style={[ui.meta, { color: colors.teal, fontWeight: "700" }]}>{item.date}</Text>
+          <Text style={ui.meta}>{item.startTime} – {item.endTime}</Text>
+        </View>
+        <Text style={ui.title}>{item.title}</Text>
+        <View style={ui.row}>
+          <Ionicons name="location-outline" size={17} color={colors.muted} />
+          <Text style={ui.meta}>{item.location}</Text>
+        </View>
+        {item.registrationEnabled && <Text style={ui.meta}>{formatRegisteredCount(item)}</Text>}
+        <View style={ui.row}>
+          <Action style={{ flexGrow: 1, flexBasis: "45%" }} icon="open-outline" tone="primary" label={i18n.t("adminDetails")}
+            onPress={() => navigation.navigate("Events Detail", { eventId: item.id })} />
+          {status === "upcoming" && <Action style={{ flexGrow: 1, flexBasis: "45%" }} icon="pencil" label={i18n.t("edit")}
+            onPress={() => navigation.navigate("EventForm", { event: item })} />}
+          <Action style={{ flexGrow: 1, flexBasis: "45%" }} icon="copy-outline" label={i18n.t("duplicateEvent")}
+            onPress={() => navigation.navigate("EventForm", { template: item })} />
+          {status === "upcoming" && <Action style={{ flexGrow: 1, flexBasis: "45%" }} icon="trash-outline" tone="danger"
+            label={i18n.t("delete")} onPress={() => handleDelete(item.id)} />}
+        </View>
+      </View>
+    )} />
   );
 }
 
@@ -251,32 +184,71 @@ export function EventFormPage() {
   const navigation = useNavigation();
   const route = useRoute();
   const editingEvent = route.params?.event || null;
+  const source = route.params?.chatSource;
+  const seed = editingEvent || route.params?.template || source;
+  // The event form has a 255-character description limit. A chat message
+  // can be much longer, so retain the full reference above the editable fields.
+  const originalDescription = source?.description?.slice(0, 255) || "";
+  const [extracting, setExtracting] = useState(false);
+  const [extracted, setExtracted] = useState(false);
 
   const [eventData, setEventData] = useState({
-    title: editingEvent?.title || "",
-    description: editingEvent?.description || "",
+    title: seed?.title || "",
+    description: source ? originalDescription : seed?.description || "",
     date: editingEvent?.date || "",
-    startTime: editingEvent?.startTime || "",
-    endTime: editingEvent?.endTime || "",
-    location: editingEvent?.location || "",
+    startTime: seed?.startTime || "",
+    endTime: seed?.endTime || "",
+    location: seed?.location || "",
   });
 
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showStartTimePicker, setShowStartTimePicker] = useState(false);
   const [showEndTimePicker, setShowEndTimePicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const extractDraft = async () => {
+    if (extracting || submitting || !source) return;
+    const confirmed = await confirmAction({
+      title: i18n.t("chatExtract"),
+      message: i18n.t("chatExtractConsent"),
+      confirmText: i18n.t("chatExtract"),
+      cancelText: i18n.t("cancel"),
+      destructive: false,
+    });
+    if (!confirmed) return;
+    setExtracting(true);
+    try {
+      const { conversationId, conversationType, messageId, offsetMinutes } = source;
+      const result = await chatRequest("event-draft", { conversationId, conversationType, messageId, offsetMinutes }, "post");
+      setEventData(prev => {
+        const next = { ...prev };
+        for (const field of ["title", "date", "startTime", "endTime", "location", "description"]) {
+          // Keep any edits the organizer made while waiting.
+          if (prev[field] && (field !== "description" || prev[field] !== originalDescription)) continue;
+          if (result[field]) next[field] = field.endsWith("Time")
+            ? formatWebTimeToAMPM(result[field]) : result[field].slice(0, 255);
+        }
+        return next;
+      });
+      setExtracted(true);
+    } catch {
+      showAlert(i18n.t("chatExtract"), i18n.t("chatExtractFailed"));
+    } finally {
+      setExtracting(false);
+    }
+  };
   const dateInputRef = useRef(null);
 
   // Optional sign-up. Prefilled from the list item when editing (the summary
   // carries these three), defaults off for a new event.
   const [registrationEnabled, setRegistrationEnabled] = useState(
-    !!editingEvent?.registrationEnabled
+    !!seed?.registrationEnabled
   );
   const [registrationCapacity, setRegistrationCapacity] = useState(
-    editingEvent?.registrationCapacity ? String(editingEvent.registrationCapacity) : ""
+    seed?.registrationCapacity ? String(seed.registrationCapacity) : ""
   );
   const [registrantVisibility, setRegistrantVisibility] = useState(
-    editingEvent?.registrantVisibility || "ADMINS"
+    seed?.registrantVisibility || "ADMINS"
   );
 
   const toggleRegistration = (value) => {
@@ -295,7 +267,7 @@ export function EventFormPage() {
 
     setEventData((prevData) => ({
       ...prevData,
-      date: selectedDate.toISOString().split("T")[0],
+      date: localDayString(selectedDate),
     }));
 
     setTimeout(() => {
@@ -339,55 +311,11 @@ export function EventFormPage() {
     setEventData({ ...eventData, [field]: value });
   };
 
-  const convertToDateTime = (dateString, timeString) => {
-    if (!dateString || !timeString) return null;
-
-    let hours, minutes;
-
-    // WEB FORMAT → HH:MM
-    if (!timeString.toUpperCase().includes("AM") && !timeString.toUpperCase().includes("PM")) {
-      const parts = timeString.split(":");
-
-      if (parts.length !== 2) {
-        console.warn("Invalid time format:", timeString);
-        return null;
-      }
-
-      hours = parseInt(parts[0], 10);
-      minutes = parseInt(parts[1], 10);
-    }
-
-    // MOBILE FORMAT → HH:MM AM/PM
-    else {
-      const match = timeString.match(/^(\d{1,2}):(\d{2})\s?(AM|PM)$/i);
-
-      if (!match) {
-        console.warn("Invalid time format:", timeString);
-        return null;
-      }
-
-      let [, h, m, modifier] = match;
-
-      hours = parseInt(h, 10);
-      minutes = parseInt(m, 10);
-
-      if (modifier.toUpperCase() === "PM" && hours !== 12) hours += 12;
-      if (modifier.toUpperCase() === "AM" && hours === 12) hours = 0;
-    }
-
-    const eventDateTime = new Date(dateString);
-
-    if (isNaN(eventDateTime)) return null;
-
-    eventDateTime.setHours(hours, minutes, 0, 0);
-
-    return eventDateTime;
-  };
 
   // End time must be after start time. If a user picks an earlier (or equal) end
   // time, warn them and snap the end time to start + 15 minutes.
   const setValidatedEndTime = (formattedEndTime) => {
-    const base = eventData.date || new Date().toISOString().split("T")[0];
+    const base = eventData.date || localDayString(new Date());
     const startDt = convertToDateTime(base, eventData.startTime);
     const endDt = convertToDateTime(base, formattedEndTime);
 
@@ -406,11 +334,10 @@ export function EventFormPage() {
   };
 
   const handleSubmit = async () => {
-    if (submitting) return; // ignore repeat taps while saving
+    if (submitting || extracting) return;
     const { title, description, date, startTime, endTime, location } =
       eventData;
 
-    console.log("DATA", title, description, date, startTime, endTime, location);
 
     if (!title) {
       showAlert(i18n.t("error"), i18n.t("titleRequired"), [{ text: i18n.t("ok") }]);
@@ -452,7 +379,7 @@ export function EventFormPage() {
     const startDateTime = convertToDateTime(date, startTime);
     const endDateTime = convertToDateTime(date, endTime);
 
-    if (endDateTime <= startDateTime) {
+    if (!startDateTime || !endDateTime || endDateTime <= startDateTime) {
       showAlert(i18n.t("error"), i18n.t("endTimeCheck"), [
         { text: i18n.t("ok") },
       ]);
@@ -504,6 +431,18 @@ export function EventFormPage() {
       <Text style={styles.header}>
         {editingEvent ? i18n.t("editEvent") : i18n.t("createEvent")}
       </Text>
+      {source && (
+        <View style={{ backgroundColor: "#E9F3FF", padding: 14, borderRadius: 14, marginBottom: 18, gap: 8 }}>
+          <Text style={{ color: "#184D89", fontWeight: "700" }}>{i18n.t("chatReviewEvent")}</Text>
+          <Text selectable style={{ color: "#334761" }}>{source.description}</Text>
+          {source.description.length > 255 && !extracted && <Text style={{ color: "#8A410C" }}>{i18n.t("chatDescriptionLimit")}</Text>}
+          {!extracted && <TouchableOpacity onPress={extractDraft} disabled={extracting || submitting}
+            style={{ paddingVertical: 10, alignItems: "center", backgroundColor: "#155FBD", borderRadius: 12 }}>
+            {extracting ? <ActivityIndicator color="white" /> :
+              <Text style={{ fontWeight: "700", color: "white" }}>{i18n.t("chatExtract")}</Text>}
+          </TouchableOpacity>}
+        </View>
+      )}
 
       <TextInput
         style={styles.input}
@@ -513,11 +452,12 @@ export function EventFormPage() {
       />
 
       <TextInput
-        style={[styles.input, { height: 80 }]}
+        style={[styles.input, { minHeight: 80 }]}
         multiline={true}
         numberOfLines={3}
         textAlignVertical="top"
         placeholder={i18n.t("description")}
+        maxLength={255}
         value={eventData.description}
         onChangeText={(text) => handleInputChange("description", text)}
       />
@@ -532,7 +472,7 @@ export function EventFormPage() {
             style={styles.inputRow}
             onPress={() => dateInputRef.current?.showPicker?.() || dateInputRef.current?.click()}
           >
-            <Text>{eventData.date || i18n.t("selectDate")}</Text>
+            <Text style={{ flexShrink: 1 }}>{eventData.date || i18n.t("selectDate")}</Text>
             <Ionicons name="calendar-outline" size={24} color="gray" />
           </TouchableOpacity>
 
@@ -552,13 +492,13 @@ export function EventFormPage() {
             style={styles.inputRow}
             onPress={() => setShowDatePicker(true)}
           >
-            <Text>{eventData.date || i18n.t("selectDate")}</Text>
+            <Text style={{ flexShrink: 1 }}>{eventData.date || i18n.t("selectDate")}</Text>
             <Ionicons name="calendar-outline" size={24} color="gray" />
           </TouchableOpacity>
 
           {showDatePicker && (
             <DateTimePicker
-              value={eventData.date ? new Date(eventData.date) : new Date()}
+              value={parseLocalDay(eventData.date) || new Date()}
               mode="date"
               display="default"
               onChange={handleDateChange}
@@ -567,10 +507,11 @@ export function EventFormPage() {
         </>
       )}
      
-      {/* --- START TIME --- */}
+      <Text style={styles.fieldLabel}>{i18n.t("eventStartTime")}</Text>
       {Platform.OS === "web" ? (
         <input
           type="time"
+          value={timeInputValue(eventData.startTime)}
           style={{
             padding: 12,
             borderRadius: 8,
@@ -591,16 +532,14 @@ export function EventFormPage() {
             style={styles.inputRow}
             onPress={() => setShowStartTimePicker(true)}
           >
-            <Text>{eventData.startTime || i18n.t("selectStartTime")}</Text>
+            <Text style={{ flexShrink: 1 }}>{eventData.startTime || i18n.t("selectStartTime")}</Text>
             <Ionicons name="time-outline" size={24} color="gray" />
           </TouchableOpacity>
 
           {showStartTimePicker && (
             <DateTimePicker
               value={
-                eventData.startTime
-                  ? convertToDateTime(eventData.date, eventData.startTime)
-                  : new Date()
+                convertToDateTime(eventData.date, eventData.startTime) || new Date()
               }
               mode="time"
               is24Hour={false}
@@ -610,10 +549,11 @@ export function EventFormPage() {
           )}
         </>
       )}
-      {/* --- END TIME --- */}
+      <Text style={styles.fieldLabel}>{i18n.t("eventEndTime")}</Text>
       {Platform.OS === "web" ? (
         <input
           type="time"
+          value={timeInputValue(eventData.endTime)}
           style={{
             padding: 12,
             borderRadius: 8,
@@ -629,16 +569,14 @@ export function EventFormPage() {
             style={styles.inputRow}
             onPress={() => setShowEndTimePicker(true)}
           >
-            <Text>{eventData.endTime || i18n.t("selectEndTime")}</Text>
+            <Text style={{ flexShrink: 1 }}>{eventData.endTime || i18n.t("selectEndTime")}</Text>
             <Ionicons name="time-outline" size={24} color="gray" />
           </TouchableOpacity>
 
           {showEndTimePicker && (
             <DateTimePicker
               value={
-                eventData.endTime
-                  ? convertToDateTime(eventData.date, eventData.endTime)
-                  : new Date()
+                convertToDateTime(eventData.date, eventData.endTime) || new Date()
               }
               mode="time"
               is24Hour={false}
@@ -694,7 +632,7 @@ export function EventFormPage() {
       <TouchableOpacity
         style={[styles.submitButton, submitting && { opacity: 0.6 }]}
         onPress={handleSubmit}
-        disabled={submitting}
+        disabled={submitting || extracting}
       >
         {submitting ? (
           <ActivityIndicator color="#fff" />
@@ -719,6 +657,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderRadius: 5,
   },
+  fieldLabel: { color: colors.ink, fontWeight: "600", marginBottom: 6 },
   inputRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -729,29 +668,6 @@ const styles = StyleSheet.create({
     borderColor: "#ccc",
     borderRadius: 8,
     marginBottom: 10,
-  },
-  eventItem: {
-    backgroundColor: "#fff",
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 10,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    elevation: 2,
-  },
-  title: { fontSize: 18, fontWeight: "bold" },
-  subtitle: { fontSize: 16, color: "#333" },
-  registrationLine: { fontSize: 14, color: "#007bff", marginTop: 4 },
-  createButton: {
-    backgroundColor: "#007bff",
-    paddingVertical: 14,
-    borderRadius: 10,
-    position: "absolute",
-    bottom: 20,
-    left: 20,
-    right: 20,
-    alignItems: "center",
   },
   submitButton: {
     backgroundColor: "#007bff",
@@ -829,11 +745,5 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 18,
     fontWeight: "bold",
-  },
-  noData: {
-    fontSize: 16,
-    color: "gray",
-    textAlign: "center",
-    marginVertical: 20,
   },
 });

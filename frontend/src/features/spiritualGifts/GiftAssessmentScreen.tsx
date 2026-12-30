@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -40,7 +41,8 @@ export default function GiftAssessmentScreen() {
   const { user } = useContext(UserContext);
   const { language } = useContext(LanguageContext);
   const locale: SupportedLanguage = language === "en" ? "en" : "zh";
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const stageRef = useRef<ScrollView>(null);
 
   const [answers, setAnswers] = useState<Array<number | null>>(
     () => Array(QUESTION_COUNT).fill(null)
@@ -172,6 +174,10 @@ export default function GiftAssessmentScreen() {
     animateTo(previousIndex, -1);
   };
 
+  useEffect(() => {
+    stageRef.current?.scrollTo({ y: 0, animated: false });
+  }, [currentIndex]);
+
   const progress = submitting ? 1 : currentIndex / QUESTION_COUNT;
   const question = SPIRITUAL_GIFT_QUESTIONS[currentIndex];
   const contentWidth = Math.min(width - 32, 720);
@@ -191,10 +197,12 @@ export default function GiftAssessmentScreen() {
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
         </View>
-        <Text style={styles.progressText}>{Math.round(progress * 100)}%</Text>
+        <Text style={styles.progressText}>
+          {currentIndex + 1} / {QUESTION_COUNT}  ·  {Math.round(progress * 100)}%
+        </Text>
       </View>
 
-      <View style={styles.stage}>
+      <ScrollView ref={stageRef} contentContainerStyle={styles.stage}>
         <Animated.View
           style={[
             styles.questionPanel,
@@ -209,7 +217,7 @@ export default function GiftAssessmentScreen() {
               return (
                 <TouchableOpacity
                   key={option.score}
-                  style={[styles.option, selected && styles.optionSelected]}
+                  style={[styles.option, contentWidth / fontScale < 310 && styles.wideOption, selected && styles.optionSelected]}
                   onPress={() => selectAnswer(option.score)}
                   disabled={transitioning || submitting}
                   accessibilityRole="button"
@@ -223,7 +231,7 @@ export default function GiftAssessmentScreen() {
             })}
           </View>
         </Animated.View>
-      </View>
+      </ScrollView>
 
       {/* Bottom inset keeps Back/Next above the system navigation bar (edge-to-edge). */}
       <View style={[styles.footer, { width: contentWidth, paddingBottom: 14 + insets.bottom }]}>
@@ -253,11 +261,12 @@ const styles = StyleSheet.create({
   progressTrack: { width: "100%", maxWidth: 720, height: 4, backgroundColor: "#DDE4E1", borderRadius: 2, overflow: "hidden" },
   progressFill: { height: "100%", backgroundColor: "#176B55", borderRadius: 2 },
   progressText: { color: "#667085", fontSize: 12, fontWeight: "700", marginTop: 6 },
-  stage: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  stage: { flexGrow: 1, paddingVertical: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   questionPanel: { alignItems: "stretch" },
   questionText: { color: "#17212B", fontSize: 22, lineHeight: 32, fontWeight: "700", textAlign: "center", minHeight: 112, textAlignVertical: "center" },
-  optionsRow: { flexDirection: "row", gap: 7, marginTop: 40 },
-  option: { flex: 1, minHeight: 52, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: "#C9D8D2", backgroundColor: "#FFFFFF" },
+  wideOption: { flexBasis: "45%" },
+  optionsRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 40 },
+  option: { flexGrow: 1, flexBasis: 0, paddingVertical: 8, minHeight: 52, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: "#C9D8D2", backgroundColor: "#FFFFFF" },
   optionSelected: { borderColor: "#176B55", backgroundColor: "#E7F2EE" },
   optionText: { color: "#475467", fontSize: 12, lineHeight: 16, fontWeight: "700", textAlign: "center" },
   optionTextSelected: { color: "#155B49" },

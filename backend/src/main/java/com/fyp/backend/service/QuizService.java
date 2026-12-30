@@ -22,6 +22,7 @@ import com.fyp.backend.model.Course;
 import com.fyp.backend.model.CourseQuiz;
 import com.fyp.backend.model.QuizAttempt;
 import com.fyp.backend.model.QuizQuestion;
+import com.fyp.backend.dto.NameParts;
 import com.fyp.backend.model.User;
 import com.fyp.backend.repository.CourseQuizRepository;
 import com.fyp.backend.repository.CourseRepository;
@@ -197,7 +198,7 @@ public class QuizService {
         // learner's submission.
         if (isPassed) {
             try {
-                pushNotificationService.notifyLearningEvent(userId,
+                pushNotificationService.notifyQuizGraded(userId, quiz.getId(), attempt.getId(),
                         "push.learning.quizPassed.title", "push.learning.quizPassed.body",
                         String.valueOf(score), quiz.getTitle());
                 achievementService.evaluate(userId, quiz.getCourseId());
@@ -207,7 +208,7 @@ public class QuizService {
         }
         if (hasShortAnswer) {
             try {
-                notifyInstructorOfPendingReview(quiz);
+                notifyInstructorOfPendingReview(quiz, attempt.getId());
             } catch (Exception e) {
                 log.warn("Instructor review notification failed for quiz {}: {}", quizId, e.getMessage());
             }
@@ -238,25 +239,28 @@ public class QuizService {
         return response;
     }
 
-    private void notifyInstructorOfPendingReview(CourseQuiz quiz) {
+    private void notifyInstructorOfPendingReview(CourseQuiz quiz, Long attemptId) {
         Course course = courseRepository.findById(quiz.getCourseId()).orElse(null);
         if (course == null || course.getInstructorId() == null) return;
         pushNotificationService.notifyLearningEvent(course.getInstructorId(),
-                "push.learning.answersToReview.title", "push.learning.answersToReview.body", quiz.getTitle());
+                "answersToReview", attemptId, quiz.getTitle());
     }
 
-    public Map<String, Object> getQuizResults(Long quizId, Long userId) {
-        List<QuizAttempt> attempts = attemptRepository.findByUserIdAndQuizIdOrderByAttemptNumberDesc(userId, quizId);
-        if (attempts.isEmpty()) {
+    public Map<String, Object> getQuizResults(Long quizId, Long userId, Long attemptId) {
+        // Normal visits show the latest result. A notification is about one specific submission.
+        QuizAttempt selected = attemptId == null
+                ? attemptRepository.findFirstByUserIdAndQuizIdOrderByAttemptNumberDesc(userId, quizId).orElse(null)
+                : attemptRepository.findByIdAndUserIdAndQuizId(attemptId, userId, quizId)
+                        .orElseThrow(() -> ApiException.notFound("Attempt not found"));
+        if (selected == null) {
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("success", true);
             response.put("data", null);
             return response;
         }
-        QuizAttempt latest = attempts.get(0);
         List<QuizQuestion> questions = questionRepository.findByQuizIdOrderByOrderIndexAsc(quizId);
-        Map<String, Object> submitted = parseJsonMap(latest.getAnswers());
-        Map<String, Object> manualGrades = parseJsonMap(latest.getGradedAnswers());
+        Map<String, Object> submitted = parseJsonMap(selected.getAnswers());
+        Map<String, Object> manualGrades = parseJsonMap(selected.getGradedAnswers());
 
         List<Map<String, Object>> review = new ArrayList<>();
         for (QuizQuestion q : questions) {
@@ -291,12 +295,12 @@ public class QuizService {
         }
 
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("score", latest.getScore());
-        data.put("isPassed", latest.isPassed());
-        data.put("attemptNumber", latest.getAttemptNumber());
-        data.put("totalQuestions", latest.getTotalQuestions());
-        data.put("correctAnswers", latest.getCorrectAnswers());
-        data.put("gradesReleased", latest.isGradesReleased());
+        data.put("score", selected.getScore());
+        data.put("isPassed", selected.isPassed());
+        data.put("attemptNumber", selected.getAttemptNumber());
+        data.put("totalQuestions", selected.getTotalQuestions());
+        data.put("correctAnswers", selected.getCorrectAnswers());
+        data.put("gradesReleased", selected.isGradesReleased());
         data.put("questions", review);
 
         Map<String, Object> response = new LinkedHashMap<>();
@@ -330,11 +334,12 @@ public class QuizService {
      * owns (admins see every course). One entry per attempt with its ungraded
      * short-answer questions, oldest submission first.
      */
-    public Map<String, Object> pendingGrading(User requester, int page, int size, Long courseId) {
+    public Map<String, Object> pendingGrading(User requester, int page, int size, Long courseId, Long attemptId) {
         Page<QuizAttempt> attemptsPage = attemptRepository.findPendingGrading(
                 requester.isAdmin(),
                 requester.getId(),
                 courseId,
+                attemptId,
                 MANUAL_TYPES,
                 PageRequest.of(Pagination.clampPage(page), Pagination.clampSize(size)));
         List<QuizAttempt> attempts = attemptsPage.getContent();
@@ -393,7 +398,9 @@ public class QuizService {
             m.put("quiz_title", quiz.getTitle());
             m.put("course_id", String.valueOf(course.getId()));
             m.put("course_title", course.getTitle());
-            m.put("student_name", studentName(students.get(attempt.getUserId())));
+            User student = students.get(attempt.getUserId());
+            m.put("student_name", studentName(student));
+            m.put("student_name_parts", NameParts.from(student));
             m.put("attempt_number", attempt.getAttemptNumber());
             m.put("submitted_at", attempt.getCompletedAt() == null ? null : attempt.getCompletedAt().toString());
             m.put("questions", pendingQuestions);
@@ -490,7 +497,7 @@ public class QuizService {
         if (fullyGraded) {
             progressService.recomputeModuleCompletion(attempt.getUserId(), quiz.getCourseId(), quiz.getSectionId());
             progressService.recomputeCourseProgress(attempt.getUserId(), quiz.getCourseId());
-            pushNotificationService.notifyQuizGraded(attempt.getUserId(), quiz.getId(),
+            pushNotificationService.notifyQuizGraded(attempt.getUserId(), quiz.getId(), attempt.getId(),
                     "push.learning.quizGraded.title",
                     isPassed ? "push.learning.quizGraded.body.passed" : "push.learning.quizGraded.body.failed",
                     quiz.getTitle(), String.valueOf(score));

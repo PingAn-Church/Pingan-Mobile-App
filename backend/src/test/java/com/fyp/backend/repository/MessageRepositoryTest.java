@@ -73,6 +73,19 @@ class MessageRepositoryTest {
         conversation = privateConversation(me, other);
     }
 
+    @Test
+    void searchScopesByChatAndSenderAndExcludesWithdrawnAndModeratedMessages() {
+        Message match = message(other, "Meeting 100% https://example.org");
+        message(other, "Meeting 100X https://example.org");
+        message(other, "Meeting 100% https://example.org").setReported(true);
+        message(other, "Meeting 100% https://example.org").setRecalledAt(now());
+        message(privateConversation(other, me), "private", other, match.getContent());
+        var hits = messageRepository.searchChat(conversation.getId(), me.getId(), "meeting 100%", "lf",
+                "links", new Timestamp(0), new Timestamp(System.currentTimeMillis() + 10000),
+                Long.MAX_VALUE, PageRequest.of(0, 31));
+        assertEquals(List.of(match.getId()), hits.stream().map(Message::getId).toList());
+    }
+
     private Message message(User sender, String content) {
         return message(conversation, "private", sender, content);
     }
@@ -169,10 +182,15 @@ class MessageRepositoryTest {
         assertEquals(List.of(prayerGroup.getId()),
                 messageRepository.findConversationIdsWithUnreadMention(me.getId()));
 
+        assertEquals(callsMeOut.getId(), messageRepository.firstUnread(prayerGroup.getId(), me.getId()));
+        assertEquals(List.of(callsMeOut.getId()), messageRepository.unreadMentions(
+                prayerGroup.getId(), me.getId(), PageRequest.of(0, 10)));
         // Reading past it clears the marker; the mention is no longer waiting.
         markReadUpTo(callsMeOut, me);
         em.flush();
         assertTrue(messageRepository.findConversationIdsWithUnreadMention(me.getId()).isEmpty());
+        assertEquals(null, messageRepository.firstUnread(prayerGroup.getId(), me.getId()));
+        assertTrue(messageRepository.unreadMentions(prayerGroup.getId(), me.getId(), PageRequest.of(0, 10)).isEmpty());
     }
 
     @Test

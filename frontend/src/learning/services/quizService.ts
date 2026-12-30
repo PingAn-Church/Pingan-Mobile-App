@@ -21,6 +21,7 @@ export interface QuizQuestion {
 
 export interface QuizDetail {
   id: string;
+  courseId: string;
   title: string;
   description: string;
   passingScore: number;
@@ -53,6 +54,7 @@ export const getQuizDetail = async (quizId: string): Promise<QuizDetail> => {
   const d = res?.data ?? res;
   return {
     id: str(d.id),
+    courseId: str(d.course_id),
     title: str(d.title, "Quiz"),
     description: str(d.description),
     passingScore: num(d.passing_score, 70),
@@ -128,8 +130,8 @@ export interface QuizResultDetail {
   questions: QuizAnswerReview[];
 }
 
-export const getQuizResults = async (quizId: string): Promise<QuizResultDetail> => {
-  const res = await apiService.get<any>(`/getQuizResults/${encodeURIComponent(quizId)}`);
+export const getQuizResults = async (quizId: string, attemptId?: string): Promise<QuizResultDetail> => {
+  const res = await apiService.get<any>(`/getQuizResults/${encodeURIComponent(quizId)}`, attemptId ? { attemptId } : undefined);
   // The envelope is { success, data }, and data is null when there's no attempt.
   const d = res?.data;
   if (!d) {

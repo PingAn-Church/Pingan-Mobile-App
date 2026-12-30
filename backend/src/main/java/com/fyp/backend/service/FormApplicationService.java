@@ -62,13 +62,18 @@ public class FormApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public Page<FormApplicationDto> findMine(Long userId, int page, int size) {
-        return repository.findByUserId(userId, pageRequest(page, size)).map(FormApplicationDto::of);
+    public Page<FormApplicationDto> findMine(Long userId, int page, int size, Long focusId) {
+        PageRequest request = PageRequest.of(Pagination.clampPage(page), Pagination.clampSize(size));
+        return repository.findMine(userId, focusId, request).map(FormApplicationDto::of);
     }
 
     @Transactional(readOnly = true)
-    public Page<FormApplicationDto> findAll(int page, int size) {
-        return repository.findAll(pageRequest(page, size)).map(FormApplicationDto::of);
+    public Page<FormApplicationDto> findAll(int page, int size, String filter) {
+        PageRequest request = pageRequest(page, size);
+        if (filter == null) return repository.findAll(request).map(FormApplicationDto::of);
+        FormApplicationStatus status = FormApplicationStatus.parse(filter);
+        if (status == null) throw badRequest("Unknown status");
+        return repository.findByEffectiveStatus(status.name(), request).map(FormApplicationDto::of);
     }
 
     @Transactional(readOnly = true)
@@ -102,7 +107,7 @@ public class FormApplicationService {
         FormApplication saved = repository.save(application);
 
         if (changed) {
-            pushNotificationService.notifyApplicationStatus(saved.getUserId(), status);
+            pushNotificationService.notifyApplicationStatus(saved.getUserId(), saved.getId(), status);
         }
         return FormApplicationDto.of(saved);
     }

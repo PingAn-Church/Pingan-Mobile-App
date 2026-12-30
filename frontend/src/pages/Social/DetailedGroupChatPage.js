@@ -1,3 +1,7 @@
+import { LabelEditor, useMemberLabels } from "../../components/Chat/MemberLabels";
+import { chatRequest } from "../../service/chatExtras";
+import ChatExplorer, { resources } from "../../components/Chat/ChatExplorer";
+import { Ionicons } from "@expo/vector-icons";
 import { showAlert } from "../../utils/showAlert";
 import React, { useCallback, useEffect, useState, useContext } from "react";
 import {
@@ -8,7 +12,6 @@ import {
   StyleSheet,
   FlatList,
   ActivityIndicator,
-  Alert,
   Switch,
   TouchableOpacity,
 } from "react-native";
@@ -28,6 +31,7 @@ import {
 } from "../../service/ChatService";
 import {
   getPresignedUploadUrl,
+  getConversationDownloadUrl,
   uploadFileToOSS,
   deleteOwnUpload,
 } from "../../service/OSSService";
@@ -41,9 +45,9 @@ import i18n from "../../../i18n";
 import { formatName } from "../../utils/formatName";
 import { groupDisplayName } from "../../utils/conversationDisplay";
 import { LanguageContext } from "../../context/LanguageContext";
-import RichText from "../../components/RichText";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const DetailedGroupChatPage = ({ route }) => {
+const DetailedGroupChatPage = ({ route, onJump, onLabelsChanged }) => {
   const { conversationId } = route.params; // We're still using conversationId passed via route
   const { conversations, setConversations } = useContext(ChatContext); // Access conversations from ChatContext
   const { language } = useContext(LanguageContext);
@@ -53,6 +57,14 @@ const DetailedGroupChatPage = ({ route }) => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [participants, setParticipants] = useState([]);
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const [kind, setKind] = useState(null);
+  const [labels, setLabels] = useMemberLabels(conversationId);
+  const [editing, setEditing] = useState(null);
+  const [tools, showTools] = useState(false);
+  const [adminsOnly, filterAdmins] = useState(false);
+  const [memberName, filterMembers] = useState("");
+  const resolveUri = useCallback(key => getConversationDownloadUrl(key.split("/").pop(), conversationId).catch(() => null), [conversationId]);
 
   useEffect(() => {
     navigation.setOptions({
@@ -271,85 +283,81 @@ const DetailedGroupChatPage = ({ route }) => {
     }
   };
 
-  const handleRemoveParticipant = async (userId) => {
+  const [busy, setBusy] = useState(false);
+  const handleMemberAction = async (item, name, action) => {
+    if (busy || isAppGroup || !isAdmin || item.id === user.id) return;
+    const { title, message, request, success, failed } = {
+      promote: {
+        title: "promoteGroupMember", message: "confirmGroupPromotion",
+        request: addAdminToGroup, success: "addChatAdminSuccess", failed: "addChatAdminFailed",
+      },
+      demote: {
+        title: "demoteGroupAdmin", message: "confirmGroupDemotion",
+        request: removeAdminFromGroup, success: "removeChatAdminSuccess", failed: "removeChatAdminFailed",
+      },
+      remove: {
+        title: "removeGroupMember", message: "confirmGroupRemoval",
+        request: removeParticipantFromGroup, success: "removeUserSuccess", failed: "removeUserFailed",
+      },
+    }[action];
+
+    setBusy(true);
     try {
-      await removeParticipantFromGroup(conversationId, userId);
-      // setConversations((prev) =>
-      //   prev.map((conv) =>
-      //     conv.conversationId === conversationId
-      //       ? {
-      //           ...conv,
-      //           participants: conv.participants.filter((id) => id !== userId),
-      //         }
-      //       : conv
-      //   )
-      // );
-      showAlert(i18n.t("success"), i18n.t("removeUserSuccess"), [
-        { text: i18n.t("ok") },
-      ]);
-    } catch (error) {
-      showAlert(i18n.t("error"), i18n.t("removeUserFailed"), [
-        { text: i18n.t("ok") },
-      ]);
+      const confirmed = await confirmAction({
+        title: i18n.t(title),
+        message: i18n.t(message, { name }),
+        confirmText: i18n.t(title),
+        cancelText: i18n.t("cancel"),
+        destructive: action !== "promote",
+      });
+      if (!confirmed) return;
+      const updated = await request(conversationId, item.id);
+      // The roster response omits local chat history and per-user settings.
+      // Only merge the affected lists, even if the socket update arrived first.
+      setConversations((previous) => previous.map((chat) => {
+        if (chat.conversationId !== conversationId) return chat;
+        if (action === "remove") {
+          return {
+            ...chat,
+            participants: updated.participants,
+            participantNames: updated.participantNames,
+            participantProfiles: updated.participantProfiles,
+            participantCount: updated.participantCount,
+            assistantEnabled: updated.assistantEnabled,
+          };
+        }
+        if (action === "promote") {
+          return { ...chat, adminIds: updated.adminIds, adminNames: updated.adminNames };
+        }
+        const adminIds = chat.adminIds || [];
+        const index = adminIds.indexOf(item.id);
+        return {
+          ...chat,
+          adminIds: adminIds.filter((id) => id !== item.id),
+          adminNames: chat.adminNames?.filter((_, i) => i !== index),
+        };
+      }));
+      showAlert(i18n.t("success"), i18n.t(success), [{ text: i18n.t("ok") }]);
+    } catch {
+      showAlert(i18n.t("error"), i18n.t(failed), [{ text: i18n.t("ok") }]);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleAddAdmin = async (userId) => {
-    try {
-      await addAdminToGroup(conversationId, userId);
-      // const response = await addAdminToGroup(conversationId, userId);
-
-      // Update the conversation's admin list in context
-      // setConversations((prevConversations) =>
-      //   prevConversations.map((conv) =>
-      //     conv.conversationId === conversationId
-      //       ? { ...conv, adminIds: response.adminIds, adminNames: response.adminNames }
-      //       : conv
-      //   )
-      // );
-
-      showAlert(i18n.t("success"), i18n.t("addChatAdminSuccess"), [
-        { text: i18n.t("ok") },
-      ]);
-    } catch (error) {
-      console.error("❌ Error adding admin:", error);
-      showAlert(i18n.t("error"), i18n.t("addChatAdminFailed"), [
-        { text: i18n.t("ok") },
-      ]);
-    }
-  };
-
-  const handleRemoveAdmin = async (userId) => {
-    try {
-      if (conversation.adminIds.length === 1) {
-        showAlert(i18n.t("error"), i18n.t("cannotRemoveLastAdmin"), [
-          { text: i18n.t("ok") },
-        ]);
-        return;
-      }
-
-      await removeAdminFromGroup(conversationId, userId);
-
-      setConversations((prevConversations) =>
-        prevConversations.map((conv) =>
-          conv.conversationId === conversationId
-            ? { ...conv, adminIds: conv.adminIds.filter((id) => id !== userId) }
-            : conv
-        )
-      );
-      showAlert(i18n.t("success"), i18n.t("removeChatAdminSuccess"), [
-        { text: i18n.t("ok") },
-      ]);
-    } catch (error) {
-      console.error("❌ Error removing admin:", error);
-      showAlert(i18n.t("error"), i18n.t("removeChatAdminFailed"), [
-        { text: i18n.t("ok") },
-      ]);
-    }
-  };
-
-  // **Leave Group**
   const handleLeaveGroup = async () => {
+    if (isAdmin && conversation.adminIds.length === 1) {
+      showAlert(i18n.t("onlyAdminLeft"), i18n.t("assignAnotherAdmin"), [{ text: i18n.t("ok") }]);
+      return;
+    }
+    const confirmed = await confirmAction({
+      title: i18n.t("leaveGroup"),
+      message: groupDisplayName(conversation, language),
+      confirmText: i18n.t("leaveGroup"),
+      cancelText: i18n.t("cancel"),
+    });
+    if (!confirmed) return;
+    setBusy(true);
     try {
       await leaveGroup(conversationId);
       showAlert(i18n.t("success"), i18n.t("leftGroupSuccess"), [
@@ -379,12 +387,9 @@ const DetailedGroupChatPage = ({ route }) => {
       } else {
         showAlert(i18n.t("error"), errorMessage, [{ text: i18n.t("ok") }]);
       }
+    } finally {
+      setBusy(false);
     }
-
-    // catch (error) {
-    //   console.error("Error leaving group:", error);
-    //   showAlert("Error", "Failed to leave the group.");
-    // }
   };
 
   const handleDeleteGroupConversation = async () => {
@@ -398,6 +403,7 @@ const DetailedGroupChatPage = ({ route }) => {
 
     if (!confirmed) return;
 
+    setBusy(true);
     try {
       await deleteConversationFromDatabase(conversationId);
 
@@ -410,6 +416,8 @@ const DetailedGroupChatPage = ({ route }) => {
       showAlert(i18n.t("error"), err.message || i18n.t("deleteChatFailed"), [
         { text: i18n.t("ok") },
       ]);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -435,10 +443,8 @@ const DetailedGroupChatPage = ({ route }) => {
     );
   }
 
-  return (
-    // The rename fields sit above the member list, so without this the keyboard
-    // covers the very inputs it was opened for.
-    <KeyboardAvoidingView style={styles.container} behavior="padding">
+  const header = (
+    <>
       {/* Group Icon and Name */}
       <View style={styles.headerContainer}>
         <CachedImage
@@ -449,11 +455,9 @@ const DetailedGroupChatPage = ({ route }) => {
           style={styles.chatIcon}
         />
         <Text style={styles.groupName}>{groupDisplayName(conversation, language)}</Text>
-        {isAppGroup && (
-          <Text style={styles.memberCount}>
-            {i18n.t("memberCount", { count: conversation.participantCount || 0 })}
-          </Text>
-        )}
+        <Text style={styles.memberCount}>
+          {i18n.t("memberCount", { count: isAppGroup ? conversation.participantCount || 0 : participants.length })}
+        </Text>
 
         {/* Backend updateGroupIcon is admin-only; only admins get the control so
             non-admins never hit the guaranteed "only admins" 400 (shown as a generic
@@ -468,7 +472,32 @@ const DetailedGroupChatPage = ({ route }) => {
         )}
       </View>
 
+      <View style={styles.resourceCard}>
+        <View style={styles.section}>
+          <Text style={styles.heading}>{i18n.t("chatShared")}</Text>
+          <TouchableOpacity style={styles.quick} onPress={() => setKind("all")}>
+            <Ionicons name="search-outline" size={18} color="#165BB7" />
+            <Text style={styles.actionText}>{i18n.t("chatHistorySearch")}</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.grid}>
+          {resources.map(([id, icon]) => (
+            <TouchableOpacity key={id} style={styles.tile} onPress={() => setKind(id)}>
+              <Ionicons name={icon} size={22} color="#185BA7" />
+              <Text style={styles.tileText}>{i18n.t("chatKind_" + id)}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
       {canRenameAppGroup && (
+        <TouchableOpacity onPress={() => showTools(!tools)} accessibilityState={{ expanded: tools }}
+          style={[styles.section, styles.resourceCard]}>
+          <Text style={styles.heading}>{i18n.t("chatGroupSettings")}</Text>
+          <Ionicons name={tools ? "chevron-up" : "chevron-down"} size={20} />
+        </TouchableOpacity>
+      )}
+      {canRenameAppGroup && tools && (
         <View style={styles.renameCard}>
           <Text style={styles.renameHeading}>{i18n.t("renameAppGroup")}</Text>
           <TextInput
@@ -495,7 +524,7 @@ const DetailedGroupChatPage = ({ route }) => {
         </View>
       )}
 
-      {canRenameAppGroup && (
+      {canRenameAppGroup && tools && (
         <View style={styles.renameCard}>
           <View style={styles.assistantSwitchRow}>
             <View style={styles.assistantSwitchText}>
@@ -511,105 +540,93 @@ const DetailedGroupChatPage = ({ route }) => {
         </View>
       )}
 
-      {/* Everyone verified is in the app-level group and stays in it — leaving,
-          deleting and hand-picking members are all meaningless there, and the
-          backend refuses them anyway. Mute is the way to quieten it. */}
-      {!isAppGroup && (
-        <TouchableOpacity
-          onPress={handleLeaveGroup}
-          style={styles.leaveGroupButton}
-        >
-          <Text style={styles.leaveGroupText}>{i18n.t("leaveGroup")}</Text>
-        </TouchableOpacity>
-      )}
-
-      {isAdmin && !isAppGroup && (
-        <TouchableOpacity
-          onPress={handleDeleteGroupConversation}
-          style={styles.leaveGroupButton}
-        >
-          <Text style={styles.leaveGroupText}>{i18n.t("deleteGroup")}</Text>
-        </TouchableOpacity>
-      )}
-
-
-      {/* Add Participants Button (Only visible to admins) */}
       {isAdmin && !isAppGroup && (
         <TouchableOpacity
           style={styles.addParticipantButton}
+          disabled={busy}
           onPress={() => setShowAddParticipantModal(true)}
         >
-          <Text style={styles.addParticipantText}>
-            {i18n.t("addParticipants")}
-          </Text>
+          <Text style={styles.addParticipantText}>{i18n.t("addParticipants")}</Text>
         </TouchableOpacity>
       )}
+      <View style={styles.section}>
+        <Text style={styles.heading}>{i18n.t("chatPeople")}</Text>
+        <TouchableOpacity style={styles.quick} accessibilityState={{ selected: adminsOnly }} onPress={() => filterAdmins(!adminsOnly)}>
+          <Ionicons name={adminsOnly ? "checkmark-circle" : "filter-outline"} size={18} color="#165BB7" />
+          <Text style={styles.actionText}>{i18n.t("admin")}</Text>
+        </TouchableOpacity>
+      </View>
+      <TextInput style={[styles.renameInput, { backgroundColor: "white" }]} value={memberName} onChangeText={filterMembers}
+        placeholder={i18n.t(isAppGroup ? "chatFindLoaded" : "searchUsers")} clearButtonMode="while-editing" />
+    </>
+  );
 
-      {/* Participant List */}
+  return (
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
       <FlatList
-        data={participants}
+        contentContainerStyle={{ padding: 16, paddingBottom: 24 + insets.bottom }}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={header}
+        data={participants.filter(person =>
+          (!adminsOnly || conversation.adminIds?.includes(person.id)) &&
+          (formatName(person.firstName, person.lastName) || person.fallbackName || "").toLowerCase()
+            .includes(memberName.trim().toLowerCase())
+        )}
         keyExtractor={(item) => item.id.toString()}
-        renderItem={({ item }) => (
-          <View style={styles.participantCard}>
-            <CachedImage
-              uri={item.profileImage}
-              type="profile"
-              fallbackSource={defaultProfileImage}
-              style={styles.profileImage}
-            />
-            <View style={styles.textContainer}>
-              <Text style={styles.name}>
-                {formatName(item.firstName, item.lastName) || item.fallbackName}
-              </Text>
-              <RichText style={styles.bio}>{item.bio || i18n.t("noBio")}</RichText>
-            </View>
-
-            {/* Make Admin Button */}
-            {isAdmin && !isAppGroup && !conversation.adminIds.includes(item.id) && (
-              <TouchableOpacity
-                onPress={() => handleAddAdmin(item.id)}
-                style={styles.addAdminButton}
-              >
-                <Text style={styles.addAdminText}>+ {i18n.t("admin")}</Text>
+        renderItem={({ item }) => {
+          const name = formatName(item.firstName, item.lastName) || item.fallbackName;
+          const admin = conversation.adminIds?.includes(item.id);
+          const self = item.id === user.id;
+          const canManage = isAdmin && !isAppGroup && !self;
+          return (
+            <View style={styles.participantCard}>
+              <TouchableOpacity style={styles.identity} disabled={item.id === conversation.assistantId}
+                onPress={() => navigation.navigate("UserProfile", { userId: item.id })}>
+                <CachedImage
+                  uri={item.profileImage}
+                  type="profile"
+                  fallbackSource={defaultProfileImage}
+                  style={styles.profileImage}
+                />
+                <View style={styles.textContainer}>
+                  <Text style={styles.name}>{name}{self && i18n.t("you")}</Text>
+                  {!!labels[item.id] && <Text style={styles.actionText}>{labels[item.id]}</Text>}
+                  {admin && <Text style={styles.adminBadge}>{i18n.t("admin")}</Text>}
+                </View>
               </TouchableOpacity>
-            )}
-
-            {/* Admin Badge */}
-            {conversation.adminIds.includes(item.id) && (
-              <View style={styles.adminBadgeContainer}>
-                <Text style={styles.adminBadge}>{i18n.t("admin")}</Text>
-              </View>
-            )}
-
-            {/* Remove Admin and Remove Participant Buttons */}
-            {isAdmin && !isAppGroup && (
-              <View style={styles.removeButtonsContainer}>
-                {/* Remove Admin Button */}
-                {conversation.adminIds.includes(item.id) &&
-                  item.id !== user.id && (
+              {isAdmin && item.id !== conversation.assistantId && (
+                <TouchableOpacity style={[styles.action, { alignSelf: "flex-start", marginTop: 6 }]}
+                  onPress={() => setEditing({ id: item.id, name })}>
+                  <Text style={styles.actionText}>{i18n.t("chatMemberLabel")}</Text>
+                </TouchableOpacity>
+              )}
+              {canManage && (
+                <View style={styles.actions}>
+                  {item.id !== conversation.assistantId && (
                     <TouchableOpacity
-                      onPress={() => handleRemoveAdmin(item.id)}
-                      style={styles.removeAdminButton}
+                      style={styles.action}
+                      disabled={busy}
+                      onPress={() => handleMemberAction(item, name, admin ? "demote" : "promote")}
                     >
-                      <Text style={styles.removeAdminText}>
-                        x {i18n.t("admin")}
+                      <Text style={styles.actionText}>
+                        {i18n.t(admin ? "demoteGroupAdmin" : "promoteGroupMember")}
                       </Text>
                     </TouchableOpacity>
                   )}
-
-                {/* Remove Participant Button */}
-                <TouchableOpacity
-                  onPress={() => handleRemoveParticipant(item.id)}
-                  style={styles.removeButton}
-                >
-                  <Text style={styles.removeButtonText}>
-                    x {i18n.t("participant")}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-        )}
+                  {!admin && (
+                    <TouchableOpacity
+                      style={styles.action}
+                      disabled={busy}
+                      onPress={() => handleMemberAction(item, name, "remove")}
+                    >
+                      <Text style={styles.dangerText}>{i18n.t("removeGroupMember")}</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        }}
         ListEmptyComponent={
           loadingMembers ? null : (
             <Text style={styles.noParticipants}>
@@ -626,6 +643,21 @@ const DetailedGroupChatPage = ({ route }) => {
         ListFooterComponent={
           loadingMembers ? (
             <ActivityIndicator style={{ marginVertical: 14 }} color="#007aff" />
+          ) : isAppGroup && hasMoreMembers ? (
+            <TouchableOpacity style={styles.addParticipantButton} onPress={() => loadMembers(memberPage + 1)}>
+              <Text style={styles.actionText}>{i18n.t("chatMoreMembers")}</Text>
+            </TouchableOpacity>
+          ) : !isAppGroup ? (
+            <View style={styles.footer}>
+              <TouchableOpacity style={styles.action} disabled={busy} onPress={handleLeaveGroup}>
+                <Text style={styles.dangerText}>{i18n.t("leaveGroup")}</Text>
+              </TouchableOpacity>
+              {isAdmin && (
+                <TouchableOpacity style={styles.action} disabled={busy} onPress={handleDeleteGroupConversation}>
+                  <Text style={styles.dangerText}>{i18n.t("deleteGroup")}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           ) : null
         }
       />
@@ -650,15 +682,31 @@ const DetailedGroupChatPage = ({ route }) => {
             : null
         }
       />
+      {editing && <LabelEditor member={editing.name} initial={labels[editing.id]} onClose={() => setEditing(null)}
+        onSave={async label => {
+          const updated = await chatRequest("groups/" + conversationId + "/labels/" + editing.id, {}, "put", { label });
+          setLabels(updated);
+          onLabelsChanged?.(updated);
+        }} />}
+      {kind && <ChatExplorer conversationId={conversationId} conversationType="group" language={language}
+        initialKind={kind} resolveUri={resolveUri} onClose={() => setKind(null)}
+        onJump={onJump || (messageId => navigation.push("Chat", { conversationId, messageId }))} />}
     </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff", padding: 20 },
+  container: { flex: 1, backgroundColor: "#F2F5FA" },
+  resourceCard: { backgroundColor: "white", borderRadius: 20, padding: 14, marginBottom: 14 },
+  section: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", paddingVertical: 10, gap: 8 },
+  heading: { fontSize: 17, color: "#1B304A", fontWeight: "700" },
+  quick: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 36 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tile: { minWidth: "30%", flexGrow: 1, flexBasis: "30%", borderRadius: 14, backgroundColor: "#EEF5FF", alignItems: "center", gap: 7, paddingVertical: 14, paddingHorizontal: 3 },
+  tileText: { color: "#193D63", fontWeight: "600", fontSize: 13, textAlign: "center" },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  headerContainer: { alignItems: "center", marginBottom: 20 },
-  chatIcon: { width: 100, height: 100, borderRadius: 50, marginBottom: 10 },
+  headerContainer: { alignItems: "center", marginBottom: 14, padding: 20, backgroundColor: "#DFEBFB", borderRadius: 24 },
+  chatIcon: { width: 76, height: 76, borderRadius: 38, marginBottom: 10 },
   groupName: {
     fontSize: 22,
     fontWeight: "bold",
@@ -716,82 +764,25 @@ const styles = StyleSheet.create({
   },
   renameButtonDisabled: { opacity: 0.6 },
   renameButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  participantCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 15,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: "#ddd",
+  participantCard: { padding: 14, borderRadius: 16, marginBottom: 8, backgroundColor: "white" },
+  identity: { flexDirection: "row", alignItems: "center", gap: 12 },
+  profileImage: { width: 44, height: 44, borderRadius: 22 },
+  textContainer: { flex: 1, gap: 4 },
+  name: { fontSize: 17, fontWeight: "600", color: "#142d45" },
+  adminBadge: { fontSize: 13, fontWeight: "600", color: "#00695f" },
+  noParticipants: { textAlign: "center", fontSize: 16, color: "#666", marginTop: 20 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  action: {
+    maxWidth: "100%", minHeight: 44, justifyContent: "center",
+    backgroundColor: "#f3f6fa", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10,
   },
-  profileImage: { width: 50, height: 50, borderRadius: 25, marginRight: 15 },
-  textContainer: { flex: 1 },
-  name: { fontSize: 18, fontWeight: "600" },
-  bio: { fontSize: 14, color: "#555" },
-  noParticipants: {
-    textAlign: "center",
-    fontSize: 16,
-    color: "#888",
-    marginTop: 20,
-  },
-  adminBadgeContainer: {
-    justifyContent: "center",
-    alignItems: "flex-end",
-    flex: 1,
-  },
-  adminBadge: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#007aff",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: "#EAF3FF",
-    borderRadius: 10,
-    overflow: "hidden",
-  },
-  removeButton: {
-    backgroundColor: "#FF3B30",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 5,
-  },
-  removeButtonText: { color: "#fff", fontWeight: "bold" },
-  addAdminButton: {
-    backgroundColor: "#007aff",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 5,
-    marginLeft: 10,
-  },
-  addAdminText: { color: "#fff", fontWeight: "bold" },
+  actionText: { color: "#075ba8", fontWeight: "600" },
+  dangerText: { color: "#b42318", fontWeight: "600" },
   addParticipantButton: {
-    paddingVertical: 15,
-    paddingHorizontal: 20,
-    borderBottomColor: "#ddd",
+    backgroundColor: "#e4f6f2", padding: 12, alignItems: "center", borderRadius: 12,
   },
-  addParticipantText: { fontSize: 18, fontWeight: "600", color: "#007aff" },
-  removeAdminButton: {
-    backgroundColor: "#FF3B30",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 5,
-    marginBottom: 10,
-  },
-  removeAdminText: { color: "#fff", fontWeight: "bold" },
-  removeButtonsContainer: {
-    flexDirection: "column",
-    alignItems: "flex-start",
-    marginLeft: 10,
-  },
-  leaveGroupButton: {
-    backgroundColor: "#FF3B30",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 15,
-    marginHorizontal: 20,
-  },
-  leaveGroupText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  addParticipantText: { fontSize: 16, fontWeight: "600", color: "#00695f" },
+  footer: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 12, marginTop: 24 },
   changeIconButton: {
     marginTop: 10,
     paddingVertical: 8,

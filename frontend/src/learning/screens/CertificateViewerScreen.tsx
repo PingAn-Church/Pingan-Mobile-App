@@ -1,5 +1,6 @@
+import PersonName from "@/components/PersonName";
 import React, { useEffect } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { ScrollView, View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Colors } from "@/constants";
@@ -23,22 +24,22 @@ export default function CertificateViewerScreen() {
     );
   }
 
-  const issued = cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString() : "";
+  const issued = cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString(i18n.locale) : "";
 
   return (
-    <View style={[styles.container, styles.center]}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.center, { flexGrow: 1 }]}>
       <View style={styles.cert}>
         <Ionicons name="ribbon" size={56} color={Colors.starGold} />
         <Text style={styles.kicker}>{i18n.t("certificateOfCompletion")}</Text>
         <Text style={styles.label}>{i18n.t("certifiesThat")}</Text>
-        <Text style={styles.name}>{cert.userName || i18n.t("learner")}</Text>
+        <Text style={styles.name}><PersonName parts={cert.userNameParts} fallback={cert.userName || i18n.t("learner")} /></Text>
         <Text style={styles.label}>{i18n.t("hasCompleted")}</Text>
         <Text style={styles.course}>{cert.courseTitle}</Text>
         {!!issued && <Text style={styles.date}>{i18n.t("issuedOn", { date: issued })}</Text>}
         <View style={styles.divider} />
-        <Text style={styles.number}>{i18n.t("certificateNo", { number: cert.certificateNumber })}</Text>
+        <Text style={styles.number} selectable>{i18n.t("certificateNo", { number: cert.certificateNumber })}</Text>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -70,5 +71,5 @@ const styles = StyleSheet.create({
   course: { color: Colors.textPrimary, fontSize: 20, fontWeight: "700", marginTop: 4, textAlign: "center" },
   date: { color: Colors.textSecondary, fontSize: 13, marginTop: 16 },
   divider: { height: 1, backgroundColor: Colors.surface, alignSelf: "stretch", marginVertical: 18 },
-  number: { color: Colors.textMuted, fontSize: 12, letterSpacing: 1 },
+  number: { textAlign: "center", color: Colors.textMuted, fontSize: 12, letterSpacing: 1 },
 });

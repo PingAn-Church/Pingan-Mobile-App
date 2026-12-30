@@ -103,6 +103,7 @@ public class AppGroupChatService {
         Set<Long> currentIds = participants.stream().map(User::getId).collect(Collectors.toSet());
 
         boolean changed = participants.removeIf(u -> !eligibleIds.contains(u.getId()));
+        if (changed) group.getMemberLabels().keySet().retainAll(eligibleIds);
         List<User> joining = new ArrayList<>();
         for (User candidate : eligible) {
             if (!currentIds.contains(candidate.getId())) {
@@ -155,6 +156,7 @@ public class AppGroupChatService {
             participants.add(user);
         } else {
             participants.removeIf(u -> u.getId().equals(user.getId()));
+            group.getMemberLabels().remove(user.getId());
         }
         group.setParticipants(participants);
         group.setUpdatedAt(Timestamp.from(Instant.now()));

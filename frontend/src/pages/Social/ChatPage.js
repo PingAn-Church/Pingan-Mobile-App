@@ -54,7 +54,6 @@ import {
   editMessageInDatabase,
   getConversationMuteStatus,
   setConversationMuteStatus,
-  markConversationRead,
   toggleReaction,
   getReactionUsers,
   pinGroupNotice,
@@ -90,10 +89,18 @@ import {
   deleteOwnConversationUpload,
 } from "../../service/OSSService";
 import { getStompClient } from "../../service/WebSocketService";
-import { searchUsers, getUserById, startGroupChat, startPrivateChat } from "../../service/UserService";
+import { searchUsers, startGroupChat, startPrivateChat } from "../../service/UserService";
 import useDebouncedValue from "../../hooks/useDebouncedValue";
 import { setActiveConversation, clearActiveConversation } from "../../utils/activeConversation";
 import VoiceRecorder from "../../components/Chat/VoiceRecorder";
+import useChatHistorySync from "../../components/Chat/useChatHistorySync";
+import useChatReading from "../../components/Chat/useChatReading";
+import { useMemberLabels } from "../../components/Chat/MemberLabels";
+import ScheduledMessages from "../../components/Chat/ScheduledMessages";
+import ChatExplorer from "../../components/Chat/ChatExplorer";
+import { chatRequest } from "../../service/chatExtras";
+import { albumRows, containsMessage, readablePhoto } from "../../utils/chatAlbums";
+import PhotoReview from "../../components/Chat/PhotoReview";
 import ImageViewer from "../../components/ImageViewer";
 import ComposerActionButton from "../../components/Chat/ComposerActionButton";
 import ChatActionSheet from "../../components/Chat/ChatActionSheet";
@@ -253,7 +260,7 @@ const applyMentionToText = (text, label) =>
 
 const getConversationPreview = (conversation, currentUserId) => {
   const history = conversation?.chatHistory || [];
-  const lastMessage = history[history.length - 1];
+  const lastMessage = conversation?.lastMessage || history[history.length - 1];
   if (!lastMessage) return i18n.t("chat");
 
   const content = messagePreview(lastMessage);
@@ -317,14 +324,19 @@ const AndroidKeyboardListSpacer = React.memo(function AndroidKeyboardListSpacer(
 
 export default function ChatPage({ route }) {
   const conversationId = route?.params?.conversationId ?? route?.params?.id ?? null;
+  const targetId = route.params?.messageId ? String(route.params.messageId) : null;
+  const fromNotification = !!route.params?.notificationKey;
 
   const { user: currentUser } = useContext(UserContext);
   const {
     conversations,
+    loading: loadingConversations,
+    fetchInitialData,
     setConversations,
     setConversationMuted,
     loadOlderMessages,
-    ensureHistoryLoaded,
+    historyRevision,
+    markMessagesAsDelivered,
     drafts,
     draftsLoaded,
     saveDraft,
@@ -364,9 +376,12 @@ export default function ChatPage({ route }) {
   useEffect(() => {
     imagePresignedUrlsRef.current = imagePresignedUrls;
   }, [imagePresignedUrls]);
-  const [conversation, setConversation] = useState(null);
-  const [participants, setParticipants] = useState([]);
-  const [conversationType, setConversationType] = useState("");
+  const conversation = conversations.find(c => String(c.conversationId) === String(conversationId));
+  const conversationType = conversation?.conversationType || "";
+  const historySync = useChatHistorySync({
+    conversation, viewer: currentUser?.id, revision: historyRevision,
+    notificationKey: route.params?.notificationKey, setConversations, markMessagesAsDelivered,
+  });
   const [isSendingText, setIsSendingText] = useState(false);
   // The panel behind the composer's "+" (photo, event share).
   const [actionSheetVisible, setActionSheetVisible] = useState(false);
@@ -397,6 +412,7 @@ export default function ChatPage({ route }) {
   // Tapping a photo opens it full screen. The resolved uri is carried alongside
   // the message because ChatImage may be showing a local or cached file rather
   // than message.content, and the viewer should show exactly what the bubble did.
+  const [photoSelection, setPhotoSelection] = useState(null);
   const [imageViewer, setImageViewer] = useState({ visible: false, message: null, uri: null });
   // The full emoji palette, opened from the "+" on the long-press menu.
   const [emojiPicker, setEmojiPicker] = useState({ visible: false, message: null });
@@ -414,6 +430,22 @@ export default function ChatPage({ route }) {
   // Tracks the conversation we've already positioned at its oldest unread, so the
   // one-time "open at oldest unread" jump runs once per conversation open.
   const anchorHandledRef = useRef(null);
+  const refreshedForPush = useRef(false);
+  const [targetMissing, setTargetMissing] = useState(false);
+  const [schedule, setSchedule] = useState(null);
+  const [searchKind, setSearchKind] = useState(null);
+  const [windowRows, setWindowRows] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [pendingJump, setPendingJump] = useState(null);
+  const lookup = useRef(null);
+  useEffect(() => {
+    setWindowRows(null);
+    setPendingJump(null);
+    setLocating(false);
+    setTargetMissing(false);
+    anchorHandledRef.current = null;
+    return () => lookup.current?.abort();
+  }, [conversationId, targetId]);
   const textInputRef = useRef(null);
   const pendingAckTimersRef = useRef(new Map());
   const sendingTextLockRef = useRef(false);
@@ -499,37 +531,24 @@ export default function ChatPage({ route }) {
     setTranslatingId(null);
   }, [language, conversationId]);
 
+  // A notification can precede the socket event that adds a new conversation.
   useEffect(() => {
-    const conv = conversations.find((c) => Number(c.conversationId) === Number(conversationId));
-    if (!conv) return;
+    if (!fromNotification || loadingConversations || refreshedForPush.current) return;
+    if (conversations.some((c) => String(c.conversationId) === String(conversationId))) return;
+    refreshedForPush.current = true;
+    fetchInitialData();
+  }, [fromNotification, loadingConversations, conversations, conversationId, fetchInitialData]);
 
-    setConversation(conv);
-    setConversationType(conv.conversationType);
-
-    // History loads lazily on first open (the list no longer prefetches it);
-    // ensureHistoryLoaded is idempotent and no-ops once the page is in.
-    if (!conv.historyLoaded) {
-      ensureHistoryLoaded(conv.conversationId, conv.conversationType);
-    }
-
-    const fetchParticipantDetails = async () => {
-      try {
-        const userDetails = await Promise.all((conv.participants || []).map((id) => getUserById(id)));
-        setParticipants(
-          userDetails.map((u) => ({
-            id: u.id,
-            fullName: formatName(u.firstName, u.lastName),
-            email: u.email,
-            profileImage: u.profileImage,
-          }))
-        );
-      } catch (error) {
-        console.error(error);
-      }
+  // The server already sends the roster alongside its names. A message or
+  // read update should never fetch every participant's profile again.
+  const participants = useMemo(() => (conversation?.participants || []).map((id, index) => {
+    const person = conversation.participantProfiles?.[index] || userDirectory[String(id)];
+    return {
+      id, profileImage: person?.profileImage || null,
+      fullName: formatName(person?.firstName, person?.lastName) ||
+        conversation.participantNames?.[index] || i18n.t("unknownUser"),
     };
-
-    fetchParticipantDetails();
-  }, [conversations, conversationId]);
+  }), [conversation?.participants, conversation?.participantProfiles, conversation?.participantNames, userDirectory, language]);
 
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -747,6 +766,7 @@ export default function ChatPage({ route }) {
     (conversation?.adminIds || []).some((id) => String(id) === String(currentUser?.id));
   // The same standing decides who may pin the group notice.
   const isGroupAdmin = canMentionEveryone;
+  const [memberLabels, setMemberLabels] = useMemberLabels(conversationType === "group" ? conversationId : null);
   // Set from the "+" panel: the next text sent is pinned as the group notice.
   const [noticeMode, setNoticeMode] = useState(false);
 
@@ -781,32 +801,38 @@ export default function ChatPage({ route }) {
   // Drafts: whatever is in the box when the chat is left comes back with it.
   // Saved a moment after typing stops and once more on the way out — not while
   // a message is being edited, when the box holds that message instead.
-  const inputTextRef = useRef(inputText);
-  inputTextRef.current = inputText;
-  const editingRef = useRef(!!editingMessage);
-  editingRef.current = !!editingMessage;
+  const draftRef = useRef(null);
+  const draftKey = String(currentUser?.id) + "/" + conversationId;
+  const restoreDraft = (draft) => {
+    setEditingMessage(null);
+    setInputText(draft?.text || "");
+    setPendingMentions(draft?.mentions || []);
+    setMentionsEveryone(!!draft?.everyone);
+    setReplyingTo(draft?.quote || null);
+    setMentionQuery(null);
+  };
+
   useEffect(() => {
-    if (!conversationId) return undefined;
-    if (draftsLoaded) setInputText(drafts[String(conversationId)] || "");
+    if (!conversationId || !draftsLoaded) return;
+    const text = drafts[String(conversationId)] || "";
+    const stored = drafts["meta:" + conversationId];
+    const draft = { ...(stored?.text === text ? stored : {}), text };
+    draftRef.current = draft;
+    restoreDraft(draft);
     return () => {
-      if (!editingRef.current) saveDraft(conversationId, inputTextRef.current);
+      if (draftRef.current) saveDraft(conversationId, draftRef.current);
+      draftRef.current = null;
     };
-    // Restores on open only; `drafts` changing underneath must not retype the box.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId]);
+  }, [draftKey, draftsLoaded]);
+
   useEffect(() => {
-    // The stored drafts arrived after this chat opened (a cold start straight into it).
-    if (draftsLoaded && conversationId && !inputTextRef.current) {
-      const stored = drafts[String(conversationId)];
-      if (stored) setInputText(stored);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftsLoaded]);
-  useEffect(() => {
-    if (!conversationId || editingMessage) return undefined;
-    const timer = setTimeout(() => saveDraft(conversationId, inputText), 400);
+    if (!conversationId || editingMessage || !draftsLoaded) return;
+    const draft = { text: inputText, mentions: pendingMentions, everyone: mentionsEveryone,
+      quote: replyFieldsFor(replyingTo).replyTo || null };
+    draftRef.current = draft;
+    const timer = setTimeout(() => saveDraft(conversationId, draft), 400);
     return () => clearTimeout(timer);
-  }, [inputText, conversationId, editingMessage, saveDraft]);
+  }, [inputText, pendingMentions, mentionsEveryone, replyingTo, editingMessage, saveDraft, draftsLoaded, draftKey]);
 
   // A group's read watermarks, once per open; READ_WATERMARK events move them after.
   useEffect(() => {
@@ -942,9 +968,9 @@ export default function ChatPage({ route }) {
   }, [mentionQuery, participants, currentUser?.id, assistantCandidateFor, assistantMention?.id]);
 
   const applyMention = useCallback(
-    (candidate) => {
+    (candidate, append = false) => {
       const label = candidate.id === "__all__" ? "all" : candidate.fullName;
-      setInputText((text) => applyMentionToText(text, label));
+      setInputText(text => append ? (text ? text.trimEnd() + " " : "") + "@" + label + " " : applyMentionToText(text, label));
       setMentionQuery(null);
 
       if (candidate.id === "__all__") {
@@ -1014,10 +1040,6 @@ export default function ChatPage({ route }) {
     setMentionQuery(null);
   }, []);
 
-  // Nothing carries over between conversations.
-  useEffect(() => {
-    clearPendingMentions();
-  }, [conversationId, clearPendingMentions]);
 
   const openDetailsPanel = useCallback(() => {
     if (!isWebDesktop) return;
@@ -1105,6 +1127,8 @@ export default function ChatPage({ route }) {
       if (!selected?.messageId) return;
       try {
         await reportMessage(selected.messageId);
+        setWindowRows(rows => rows?.map(row => row.messageId === selected.messageId
+          ? { ...row, reported: true, content: null } : row) || null);
         // Shadow-hide immediately for the reporter; other viewers pick the flag
         // up from the server on their next history fetch.
         setConversations((prev) =>
@@ -1163,8 +1187,19 @@ export default function ChatPage({ route }) {
     return { left, top };
   }, [contextMenu.x, contextMenu.y, contextMenuSize.height, contextMenuSize.width, windowHeight, windowWidth]);
 
+  const reading = useChatReading({
+    conversation, viewer: currentUser?.id, setConversations,
+    active: historySync.active && !historySync.loading && !locating && !schedule &&
+      !photoSelection && !windowRows && !searchKind && !pendingJump &&
+      (!targetId || anchorHandledRef.current === conversationId),
+  });
+
   const messages = useMemo(() => {
-    const rawMessages = [...(conversation?.chatHistory || [])].sort(sortByTimeAscending);
+    const live = conversation?.chatHistory || [];
+    const byId = windowRows && new Map(live.map(m => [String(m.messageId), m]));
+    const rawMessages = windowRows
+      ? windowRows.map(m => byId.get(String(m.messageId)) || m)
+      : [...live].sort(sortByTimeAscending);
 
     const grouped = [];
     let lastDateLabel = null;
@@ -1182,11 +1217,14 @@ export default function ChatPage({ route }) {
         lastDateLabel = dateLabel;
       }
 
+      if (reading.first && String(msg.messageId) === String(reading.first)) {
+        grouped.push({ type: "date", unread: true, id: "unread", date: i18n.t("chatUnreadLine") });
+      }
       grouped.push(msg);
     });
 
-    return grouped.reverse();
-  }, [conversation]);
+    return albumRows(grouped).reverse();
+  }, [conversation, language, windowRows, reading.first]);
 
   // Inverted list: onEndReached fires at the top (oldest), so auto-load older history.
   const handleLoadOlder = useCallback(async () => {
@@ -1216,6 +1254,10 @@ export default function ChatPage({ route }) {
   }, []);
 
   const jumpToEnd = useCallback(() => {
+    lookup.current?.abort();
+    setLocating(false);
+    setPendingJump(null);
+    setWindowRows(null);
     setShowJumpToEnd(false);
     // Inverted list: offset 0 is the newest message (bottom).
     flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -1223,13 +1265,18 @@ export default function ChatPage({ route }) {
 
   // scrollToIndex can fail if the target isn't rendered yet (long/variable-height
   // list); retry shortly after, by which point more rows have mounted.
+  const lastScrollRetry = useRef(null);
   const handleScrollToIndexFailed = useCallback((info) => {
+    if (lastScrollRetry.current === info.index) return;
+    lastScrollRetry.current = info.index;
+    flatListRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
     setTimeout(() => {
       try {
         flatListRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: false });
       } catch (_) {
         // give up silently — the user stays at the bottom (default)
       }
+      lastScrollRetry.current = null;
     }, 250);
   }, []);
 
@@ -1246,7 +1293,8 @@ export default function ChatPage({ route }) {
   // point days back. Landing on the newest message is both correct and what someone
   // three hundred messages behind actually wants.
   useEffect(() => {
-    if (!conversation || anchorHandledRef.current === conversationId) return;
+    if (!historySync.active || historySync.loading || targetId || !conversation ||
+        anchorHandledRef.current === conversationId) return;
     const history = conversation.chatHistory || [];
     if (!history.length) return; // wait until the first page of messages is present
     anchorHandledRef.current = conversationId; // handle once per open
@@ -1265,7 +1313,7 @@ export default function ChatPage({ route }) {
     if (!oldestUnread) return;
 
     const idx = messages.findIndex(
-      (it) => it.type !== "date" && String(it.messageId) === String(oldestUnread.messageId)
+      (it) => it.type !== "date" && containsMessage(it, oldestUnread.messageId)
     );
     if (idx < 0) return;
 
@@ -1282,47 +1330,18 @@ export default function ChatPage({ route }) {
     conversation?.chatHistory,
     conversation?.conversationType,
     conversation?.unreadCount,
+    historySync.active,
+    historySync.loading,
+    targetId,
     conversationId,
     currentUser?.id,
     messages,
   ]);
 
-  // Opening a conversation reads all of it, not just the page on screen. The
-  // per-message receipts below can only speak for messages the client has loaded,
-  // so without this one call everything older stays unread on the server and the
-  // badge comes back the next time the conversation list refreshes.
-  const latestVisibleMessageId = conversation?.chatHistory?.length
-    ? conversation.chatHistory[conversation.chatHistory.length - 1]?.messageId
-    : null;
-  useEffect(() => {
-    if (!currentUser?.id || !conversationId || !conversationType) return;
-    let active = true;
-
-    (async () => {
-      const result = await markConversationRead(conversationId, conversationType);
-      if (!active || result === null) return;
-
-      setConversations((prev) =>
-        prev.map((conv) =>
-          String(conv.conversationId) === String(conversationId)
-            ? { ...conv, unreadCount: 0, mentioned: false }
-            : conv
-        )
-      );
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [
-    conversationId,
-    conversationType,
-    currentUser?.id,
-    latestVisibleMessageId,
-    setConversations,
-  ]);
-
   const updateConversationHistory = (updater) => {
+    // Updates to older polls, reactions, edits and recalls belong in the
+    // detached context too. Local sends leave that window for the live tail.
+    setWindowRows(rows => rows && updater(rows).filter(row => !isLocalOnlyMessage(row)));
     setConversations((prev) =>
       prev.map((conv) => {
         if (Number(conv.conversationId) !== Number(conversationId)) return conv;
@@ -1357,6 +1376,7 @@ export default function ChatPage({ route }) {
 
     const messagesToMarkRead = history.filter((msg) => {
       if (!msg?.messageId || isLocalOnlyMessage(msg)) return false;
+      if (!reading.receipt || Number(msg.messageId) > reading.receipt) return false;
       if (String(msg.senderId) === String(currentUser.id)) return false;
 
       const statusForCurrentUser = String(msg.deliveryStatus?.[currentUser.id] || "").toUpperCase();
@@ -1391,6 +1411,7 @@ export default function ChatPage({ route }) {
     });
 
   }, [
+    reading.receipt,
     conversation?.chatHistory,
     conversationId,
     conversationType,
@@ -1467,6 +1488,7 @@ export default function ChatPage({ route }) {
   };
 
   const appendOptimisticMessage = (message) => {
+    if (windowRows) jumpToEnd();
     updateConversationHistory((history) => [...history, message].sort(sortByTimeAscending));
   };
 
@@ -1483,6 +1505,7 @@ export default function ChatPage({ route }) {
   };
 
   const handleSendOrUpdate = async () => {
+    if (windowRows && !editingMessage) jumpToEnd();
     if (messagingBlocked) return;
     if (!inputText.trim() || !currentUser?.id || !conversationId || !conversationType) return;
 
@@ -1500,15 +1523,13 @@ export default function ChatPage({ route }) {
       );
       clearMessageTranslation(editedMessageId);
 
-      setEditingMessage(null);
-      setInputText("");
+      restoreDraft(draftRef.current);
       Keyboard.dismiss();
 
       try {
         await editMessageInDatabase(
           editingMessage.messageId,
           newText,
-          conversationId,
           conversationType
         );
       } catch (error) {
@@ -1647,6 +1668,7 @@ export default function ChatPage({ route }) {
         return;
       case "image":
         await sendImageAsset(message.localPreviewUri || message.content, quoted, {
+          albumId: message.albumId,
           uploadedUrl: message.uploadedObjectKey || null,
         });
         return;
@@ -1719,6 +1741,8 @@ export default function ChatPage({ route }) {
   };
 
   const beginEditMessage = (message) => {
+    if (draftRef.current) saveDraft(conversationId, draftRef.current);
+    clearPendingMentions();
     setEditingMessage(message);
     setReplyingTo(null);
     setStickerPanelVisible(false);
@@ -1731,23 +1755,35 @@ export default function ChatPage({ route }) {
     if (!message || messagingBlocked) return;
     closeContextMenu();
     // Editing and replying both own the composer; starting one ends the other.
-    if (editingMessage) {
-      setEditingMessage(null);
-      setInputText("");
-    }
+    if (editingMessage) restoreDraft(draftRef.current);
     setReplyingTo(message);
     textInputRef.current?.focus();
   };
 
-  // Jumps to a quoted message when it is in the loaded window and flashes it.
-  // History pages in from the newest end, so an old original may not be here;
-  // loading "around" an arbitrary id is a later step.
   const scrollToMessage = (messageId) => {
+    lookup.current?.abort();
+    setLocating(false);
     const index = messages.findIndex(
-      (it) => it.type !== "date" && String(it.messageId) === String(messageId)
+      (it) => it.type !== "date" && containsMessage(it, messageId)
     );
     if (index < 0) {
-      showAlert(i18n.t("reply"), i18n.t("replyOriginalNotLoaded"));
+      if (!messageId) return;
+      setLocating(true);
+      lookup.current = new AbortController();
+      const { signal } = lookup.current;
+      chatRequest("context", { conversationId, conversationType, anchor: messageId }, "get", undefined, signal)
+        .then(rows => {
+          if (signal.aborted) return;
+          if (!rows.some(m => String(m.messageId) === String(messageId))) throw new Error();
+          setWindowRows(rows);
+          setPendingJump(String(messageId));
+        })
+        .catch(() => {
+          if (signal.aborted) return;
+          if (String(messageId) === targetId) setTargetMissing(true);
+          else showAlert(i18n.t("reply"), i18n.t("resourceUnavailable"));
+        })
+        .finally(() => { if (!signal.aborted) setLocating(false); });
       return;
     }
     try {
@@ -1762,6 +1798,24 @@ export default function ChatPage({ route }) {
       1800
     );
   };
+
+  const hasTarget = !!targetId && messages.some((item) => containsMessage(item, targetId));
+  useEffect(() => {
+    if (!historySync.active || historySync.loading || (historySync.failed && !hasTarget) ||
+        !targetId || !conversation?.historyLoaded || !conversationType ||
+        String(conversation.conversationId) !== String(conversationId) || anchorHandledRef.current === conversationId) return;
+    anchorHandledRef.current = conversationId;
+    setPendingJump(targetId);
+  }, [conversationId, targetId, conversation, conversationType, historySync.active, historySync.loading, historySync.failed, hasTarget]);
+
+  useEffect(() => {
+    if (!pendingJump) return;
+    const frame = requestAnimationFrame(() => {
+      setPendingJump(null);
+      scrollToMessage(pendingJump);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingJump, messages]);
 
   // --- group notice ------------------------------------------------------------
   const applyConversationNotice = (notice) => {
@@ -1822,7 +1876,7 @@ export default function ChatPage({ route }) {
   // it posted is newer and more likely still loaded, so it is the fallback.
   const jumpToNotice = (notice) => {
     const loaded = (id) =>
-      id != null && messages.some((it) => it.type !== "date" && String(it.messageId) === String(id));
+      id != null && messages.some((it) => it.type !== "date" && containsMessage(it, id));
     if (loaded(notice?.messageId)) return scrollToMessage(notice.messageId);
     if (loaded(notice?.noticeMessageId)) return scrollToMessage(notice.noticeMessageId);
     return scrollToMessage(notice?.messageId);
@@ -2052,17 +2106,8 @@ export default function ChatPage({ route }) {
 
     if (result.canceled) return;
 
-    // Photos sent while replying: the first quotes the message the words would
-    // have, the rest follow it. One after another, so they land in the order picked.
-    const quoted = replyingTo;
-    setReplyingTo(null);
-    const uris = (result.assets || [])
-      .map((asset) => asset?.uri)
-      .filter(Boolean)
-      .slice(0, MAX_PHOTOS_PER_SEND);
-    for (let index = 0; index < uris.length; index += 1) {
-      await sendImageAsset(uris[index], index === 0 ? quoted : null);
-    }
+    const photos = result.assets?.filter(asset => asset.uri).slice(0, MAX_PHOTOS_PER_SEND);
+    if (photos?.length) setPhotoSelection(photos);
   };
 
   const takeAndSendPhoto = async () => {
@@ -2074,14 +2119,10 @@ export default function ChatPage({ route }) {
       showAlert(i18n.t("error"), i18n.t("needCameraAccess"));
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85 });
+    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
     if (result.canceled) return;
 
-    const uri = result.assets?.[0]?.uri;
-    if (!uri) return;
-    const quoted = replyingTo;
-    setReplyingTo(null);
-    await sendImageAsset(uri, quoted);
+    if (result.assets?.[0]?.uri) setPhotoSelection([result.assets[0]]);
   };
 
   /**
@@ -2089,8 +2130,8 @@ export default function ChatPage({ route }) {
    * then the message naming the uploaded object. `uploadedUrl` skips the upload
    * when a resend already has one.
    */
-  const sendImageAsset = async (imageUri, quoted = null, { uploadedUrl: alreadyUploaded = null } = {}) => {
-    if (!imageUri || !currentUser?.id || !conversationId || !conversationType) return;
+  const sendImageAsset = async (imageUri, quoted = null, { uploadedUrl: alreadyUploaded = null, albumId = null } = {}) => {
+    if (messagingBlocked || !imageUri || !currentUser?.id || !conversationId || !conversationType) return;
     const localId = `local-img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const createdAt = new Date().toISOString();
 
@@ -2106,6 +2147,7 @@ export default function ChatPage({ route }) {
       senderId: currentUser.id,
       recipientIds: participants.map((p) => p.id).filter((id) => id !== currentUser.id),
       type: "image",
+      albumId,
       deliveryStatus: {},
       createdAt,
       timestamp: createdAt,
@@ -2139,6 +2181,7 @@ export default function ChatPage({ route }) {
         senderId: currentUser.id,
         recipientIds: participants.map((p) => p.id).filter((id) => id !== currentUser.id),
         type: "image",
+        albumId,
         deliveryStatus: {},
         createdAt,
         clientMessageId: localId,
@@ -2166,7 +2209,7 @@ export default function ChatPage({ route }) {
         )
       );
       clearAckTimeout(localId);
-      showAlert("Error", "Image failed to send");
+      showAlert(i18n.t("error"), i18n.t("photoSendFailed"));
     }
   };
 
@@ -2492,6 +2535,19 @@ export default function ChatPage({ route }) {
 
   // Actions offered along the bottom of the full-screen photo. Same operations the
   // context menu exposes for an image, minus edit and translate, which are text-only.
+  const gallery = useMemo(() => imageViewer.visible
+    ? messages.slice().reverse().flatMap(m => m.photos || [m]).filter(readablePhoto)
+    : [], [imageViewer.visible, messages]);
+  const photoIndex = gallery.findIndex(m => m.messageId === imageViewer.message?.messageId);
+  const stepPhoto = async delta => {
+    const next = gallery[photoIndex + delta];
+    if (!next) return;
+    const uri = next.localPreviewUri || await resolveImageUrl(next.content);
+    if (!uri) return;
+    setImageViewer(prev => prev.visible && prev.message === imageViewer.message
+      ? { visible: true, message: next, uri } : prev);
+  };
+
   const imageViewerActions = useMemo(() => {
     const target = imageViewer.message;
     if (!target) return [];
@@ -2590,7 +2646,7 @@ export default function ChatPage({ route }) {
               onPress={openHeaderMenu}
               style={styles.headerMenuButton}
               accessibilityRole="button"
-              accessibilityLabel={i18n.t(muted ? "unmuteNotifications" : "muteNotifications")}
+              accessibilityLabel={i18n.t("chatOptions")}
             >
               <Ionicons
                 name={muted ? "notifications-off-outline" : "ellipsis-vertical"}
@@ -2679,27 +2735,27 @@ export default function ChatPage({ route }) {
     return rows;
   }, [filteredSidebarConversations, sidebarSearchQuery, language]);
 
-  const filteredNewChatUsers = useMemo(() => {
-    const query = String(newChatSearchQuery || "").trim().toLowerCase();
+  const filterNewChatUsers = useCallback((term) => {
+    const query = String(term || "").trim().toLowerCase();
     if (!query) return newChatUsers;
 
-    return newChatUsers.filter((item) => {
-      const fullName = `${item?.firstName || ""} ${item?.lastName || ""}`.trim().toLowerCase();
-      const email = String(item?.email || "").toLowerCase();
-      return fullName.includes(query) || email.includes(query);
+    return newChatUsers.filter(({ firstName, lastName }) => {
+      const given = firstName?.trim() || "";
+      const family = lastName?.trim() || "";
+      return [`${given} ${family}`, `${family} ${given}`, family + given].some((name) =>
+        name.toLowerCase().includes(query)
+      );
     });
-  }, [newChatSearchQuery, newChatUsers]);
+  }, [newChatUsers]);
 
-  const filteredNewGroupUsers = useMemo(() => {
-    const query = String(newGroupSearchQuery || "").trim().toLowerCase();
-    if (!query) return newChatUsers;
-
-    return newChatUsers.filter((item) => {
-      const fullName = `${item?.firstName || ""} ${item?.lastName || ""}`.trim().toLowerCase();
-      const email = String(item?.email || "").toLowerCase();
-      return fullName.includes(query) || email.includes(query);
-    });
-  }, [newGroupSearchQuery, newChatUsers]);
+  const filteredNewChatUsers = useMemo(
+    () => filterNewChatUsers(newChatSearchQuery),
+    [filterNewChatUsers, newChatSearchQuery]
+  );
+  const filteredNewGroupUsers = useMemo(
+    () => filterNewChatUsers(newGroupSearchQuery),
+    [filterNewChatUsers, newGroupSearchQuery]
+  );
 
   const loadWebNewChatUsers = useCallback(async (term = "") => {
     try {
@@ -2882,22 +2938,20 @@ export default function ChatPage({ route }) {
           ]}
           onPress={jumpToEnd}
           activeOpacity={0.85}
-          accessibilityLabel="Jump to latest messages"
+          accessibilityLabel={i18n.t("chatLatest")}
         >
+          {reading.newCount > 0 && <Text style={styles.arrivalBadge}>{reading.newCount}</Text>}
           <Ionicons name="chevron-down" size={24} color="#1F1F22" />
         </TouchableOpacity>
       )}
 
       {editingMessage && (
         <View style={styles.editingBanner}>
-          <Text style={{ fontSize: webFontSize(12), color: "#666" }}>Editing message...</Text>
+          <Text style={{ fontSize: webFontSize(12), color: "#666" }}>{i18n.t("chatEditing")}</Text>
           <TouchableOpacity
-            onPress={() => {
-              setEditingMessage(null);
-              setInputText("");
-            }}
+            onPress={() => restoreDraft(draftRef.current)}
           >
-            <Text style={{ color: "red", fontSize: webFontSize(12) }}>Cancel</Text>
+            <Text style={{ color: "red", fontSize: webFontSize(12) }}>{i18n.t("cancel")}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -3011,13 +3065,19 @@ export default function ChatPage({ route }) {
             placeholderTextColor="#98989D"
             style={styles.inputField}
             multiline
-            editable={!messagingBlocked}
+            editable={!messagingBlocked && draftsLoaded}
             // The keyboard and the sticker panel take the same space; typing wins.
             onFocus={() => setStickerPanelVisible(false)}
           >
             {composerText}
           </TextInput>
 
+          {!!inputText.trim() && !editingMessage ? (
+            <Pressable onPress={openActionSheet} disabled={messagingBlocked} accessibilityLabel={i18n.t("chatMoreActions")}
+              style={{ padding: 8 }}>
+              <Ionicons name="add-circle-outline" size={24} color="#34445D" />
+            </Pressable>
+          ) : !editingMessage ? (
           <View
             style={styles.voiceRecorderWrap}
             pointerEvents={messagingBlocked ? "none" : "auto"}
@@ -3029,6 +3089,7 @@ export default function ChatPage({ route }) {
               buttonSize={38}
             />
           </View>
+          ) : null}
         </View>
 
         {/* "+" while the box is empty (opens the actions panel), the paper plane
@@ -3037,6 +3098,11 @@ export default function ChatPage({ route }) {
         <ComposerActionButton
           mode={editingMessage ? "edit" : inputText.trim() ? "send" : "plus"}
           onPress={editingMessage || inputText.trim() ? handleSendOrUpdate : openActionSheet}
+          onLongPress={inputText.trim() && !editingMessage && !noticeMode ? () => {
+            Keyboard.dismiss();
+            setSchedule({ draft: { content: inputText.trim(), ...resolveOutgoingMentions(inputText.trim()),
+              replyToMessageId: replyingTo?.messageId ?? null } });
+          } : undefined}
           disabled={
             editingMessage || inputText.trim()
               ? isSendDisabled
@@ -3077,6 +3143,37 @@ export default function ChatPage({ route }) {
       style={{ flex: 1 }}
       keyboardVerticalOffset={Platform.OS === "ios" ? headerHeight : 0}
     >
+      {!windowRows && (reading.waiting.length > 0 || (reading.first && reading.count > 0)) && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", backgroundColor: "#FFFFFF", justifyContent: "space-between" }}>
+          {reading.first && reading.count > 0 && (
+            <Pressable style={{ padding: 12 }} onPress={() => { reading.visitFirst(true); scrollToMessage(reading.first); }}>
+              <Text style={{ color: "#145CAB" }}>{i18n.t("chatFirstUnread", { count: reading.count })}</Text>
+            </Pressable>
+          )}
+          {!!reading.waiting.length && (
+            <Pressable style={{ padding: 12 }} onPress={() => scrollToMessage(reading.nextMention())}>
+              <Text style={{ color: "#A6440E", fontWeight: "600" }}>{i18n.t("chatKind_mentions")} · {reading.waiting.length}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {windowRows && (
+        <Pressable onPress={jumpToEnd} style={{ padding: 12, backgroundColor: "#DBEAFE" }}>
+          <Text style={{ textAlign: "center", fontWeight: "600", color: "#154891" }}>
+            {i18n.t("chatContext")} · {i18n.t("chatLatest")} ↓
+          </Text>
+        </Pressable>
+      )}
+      {historySync.failed && (
+        <Pressable onPress={historySync.retry} accessibilityRole="button"
+          style={{ backgroundColor: "#FFF3DB", padding: 12 }}>
+          <Text style={{ textAlign: "center", color: "#854100" }}>
+            {i18n.t("chatHistoryRefreshFailed")} · {i18n.t("retry")}
+          </Text>
+        </Pressable>
+      )}
+      {(locating || (historySync.loading && !messages.length)) && <ActivityIndicator style={{ margin: 8 }} color="#1761AB" />}
+      {targetMissing && !hasTarget && <Text style={styles.dateText}>{i18n.t("resourceUnavailable")}</Text>}
       {conversationType === "group" && conversation?.notice && (
         <GroupNoticeBanner
           notice={conversation.notice}
@@ -3090,6 +3187,7 @@ export default function ChatPage({ route }) {
         ref={flatListRef}
         data={messages}
         inverted
+        onViewableItemsChanged={reading.onViewableItemsChanged}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         onScrollBeginDrag={() => {
@@ -3098,7 +3196,7 @@ export default function ChatPage({ route }) {
         onScroll={handleListScroll}
         scrollEventThrottle={16}
         onScrollToIndexFailed={handleScrollToIndexFailed}
-        onEndReached={handleLoadOlder}
+        onEndReached={windowRows ? undefined : handleLoadOlder}
         onEndReachedThreshold={0.2}
         // In an inverted FlatList the header renders at the visual bottom, so
         // this spacer lifts the newest messages by the same distance as the composer.
@@ -3117,7 +3215,9 @@ export default function ChatPage({ route }) {
           if (item.type === "date") {
             return (
               <View style={styles.dateSeparator}>
-                <Text style={styles.dateText}>{item.date}</Text>
+                <Text style={[styles.dateText, item.unread && { color: "#175ABE", fontWeight: "700" }]}>
+                  {item.unread ? "──  " + item.date + "  ──" : item.date}
+                </Text>
               </View>
             );
           }
@@ -3128,6 +3228,9 @@ export default function ChatPage({ route }) {
             <MessageBubble
               item={item}
               previous={messages[index + 1]}
+              memberLabel={memberLabels[item.senderId]}
+              nextVoiceId={messages[index - 1]?.type === "voice" && !messages[index - 1].reported &&
+                !messages[index - 1].recalled ? messages[index - 1].messageId : null}
               currentUserId={currentUser?.id}
               conversationType={conversationType}
               conversationId={conversationId}
@@ -3138,6 +3241,10 @@ export default function ChatPage({ route }) {
               resolveImageUrl={resolveImageUrl}
               onOpenImage={openImageViewer}
               onLongPress={openContextMenu}
+              onMention={messagingBlocked || editingMessage ? undefined : (id, fullName) => {
+                applyMention({ id, fullName }, true);
+                textInputRef.current?.focus();
+              }}
               onOpenProfile={(userId) => navigation.navigate("UserProfile", { userId })}
               onOpenEvent={(eventId) => navigation.navigate("Events Detail", { eventId })}
               onReply={beginReply}
@@ -3155,7 +3262,7 @@ export default function ChatPage({ route }) {
               isGroupAdmin={isGroupAdmin}
               canReply={!messagingBlocked}
               highlighted={
-                highlightedMessageId != null && String(item.messageId) === highlightedMessageId
+                highlightedMessageId != null && containsMessage(item, highlightedMessageId)
               }
             />
           );
@@ -3174,6 +3281,7 @@ export default function ChatPage({ route }) {
               })
             }
           >
+            <ScrollView style={{ maxHeight: windowHeight * 0.75 }} keyboardShouldPersistTaps="handled">
             {/* The quick emojis across the top of the menu, and "+" for the whole
                 palette. A lit one is already yours; pressing it again withdraws it. */}
             {contextCanReply && (
@@ -3216,6 +3324,19 @@ export default function ChatPage({ route }) {
                 onPress={() => beginReply(contextMenu.message)}
               >
                 <Text style={styles.contextMenuItemText}>{i18n.t("reply")}</Text>
+              </TouchableOpacity>
+            )}
+
+            {currentUser?.admin && contextCanReply && contextMessageType === "text" && !contextMessage.reported && (
+              <TouchableOpacity style={styles.contextMenuItem} onPress={() => {
+                closeContextMenu();
+                navigation.push("EventForm", { chatSource: {
+                  conversationId, conversationType, messageId: contextMessage.messageId,
+                  description: contextSourceContent,
+                  offsetMinutes: -getMessageDate(contextMessage).getTimezoneOffset(),
+                } });
+              }}>
+                <Text style={styles.contextMenuItemText}>{i18n.t("chatToEvent")}</Text>
               </TouchableOpacity>
             )}
 
@@ -3369,6 +3490,7 @@ export default function ChatPage({ route }) {
                 </Text>
               </TouchableOpacity>
             )}
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -3394,6 +3516,9 @@ export default function ChatPage({ route }) {
         visible={imageViewer.visible}
         uri={imageViewer.uri}
         actions={imageViewerActions}
+        index={photoIndex}
+        count={gallery.length}
+        onStep={stepPhoto}
         onClose={closeImageViewer}
       />
 
@@ -3405,6 +3530,21 @@ export default function ChatPage({ route }) {
     inputRange: [0, 1],
     outputRange: [360, 0],
   });
+
+  if (fromNotification && !conversation) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        {loadingConversations || !refreshedForPush.current ? <ActivityIndicator /> : (
+          <>
+            <Text>{i18n.t("resourceUnavailable")}</Text>
+            <TouchableOpacity onPress={() => fetchInitialData()} style={{ padding: 16 }}>
+              <Text style={{ color: "#006B63" }}>{i18n.t("retry")}</Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -3757,6 +3897,8 @@ export default function ChatPage({ route }) {
               <View style={styles.webDetailsSidebarBody}>
                 {conversationType === "group" ? (
                   <DetailedGroupChatPage
+                    onJump={id => { closeDetailsPanel(); scrollToMessage(id); }}
+                    onLabelsChanged={setMemberLabels}
                     key={`web-group-${conversationId}`}
                     route={{
                       params: {
@@ -3793,6 +3935,24 @@ export default function ChatPage({ route }) {
         <View style={styles.menuOverlay} pointerEvents="box-none">
           <Pressable style={styles.menuBackdrop} onPress={() => setShowHeaderMenu(false)} />
           <View style={[styles.headerMenu, { top: headerMenuTop ?? (headerHeight || 56) + 4 }]}>
+            <TouchableOpacity style={styles.contextMenuItem} onPress={() => {
+              setShowHeaderMenu(false);
+              setSearchKind("all");
+            }}>
+              <View style={styles.headerMenuItemRow}>
+                <Ionicons name="search-outline" size={18} color="#111827" />
+                <Text style={styles.headerMenuItemText}>{i18n.t("chatHistorySearch")}</Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.contextMenuItem} onPress={() => {
+              setShowHeaderMenu(false);
+              setSchedule({});
+            }}>
+              <View style={styles.headerMenuItemRow}>
+                <Ionicons name="time-outline" size={18} color="#111827" />
+                <Text style={styles.headerMenuItemText}>{i18n.t("scheduleMessages")}</Text>
+              </View>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.contextMenuItem} onPress={toggleMuteNotifications}>
               <View style={styles.headerMenuItemRow}>
                 <Ionicons
@@ -3808,6 +3968,28 @@ export default function ChatPage({ route }) {
           </View>
         </View>
       </Modal>
+      {schedule && <ScheduledMessages conversationId={conversationId} conversationType={conversationType}
+        draft={schedule.draft} onClose={() => setSchedule(null)} onScheduled={() => {
+          setInputText("");
+          clearPendingMentions();
+          setReplyingTo(null);
+          saveDraft(conversationId, { text: "" });
+          setSchedule(null);
+          showAlert(i18n.t("scheduleMessages"), i18n.t("scheduleSaved"));
+        }} />}
+      {photoSelection && <PhotoReview assets={photoSelection} onCancel={() => setPhotoSelection(null)}
+        onSend={async (uri, albumId, index, caption) => {
+          if (index === 0) {
+            if (windowRows) jumpToEnd();
+            setReplyingTo(null);
+          }
+          await sendImageAsset(uri, index === 0 ? replyingTo : null, { albumId });
+          // A regular text message keeps captions visible and searchable on older clients too.
+          if (caption) await sendTextMessage(caption);
+        }} />}
+      {searchKind && <ChatExplorer initialKind={searchKind} conversationId={conversationId}
+        conversationType={conversationType} language={language} resolveUri={resolveImageUrl}
+        onClose={() => setSearchKind(null)} onJump={scrollToMessage} />}
     </SafeAreaView>
   );
 }
@@ -4272,6 +4454,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   // Floating "jump to latest" button, sits just above the input bar, bottom-right.
+  arrivalBadge: {
+    position: "absolute", top: -10, right: -5, backgroundColor: "#185ABC", color: "white",
+    borderRadius: 11, paddingHorizontal: 6, fontWeight: "700", fontSize: 13,
+  },
   jumpToEndButton: {
     position: "absolute",
     right: 16,

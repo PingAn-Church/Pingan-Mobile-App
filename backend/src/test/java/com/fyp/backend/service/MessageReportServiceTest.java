@@ -45,6 +45,8 @@ import com.fyp.backend.repository.MessageRepository;
 import com.fyp.backend.repository.ThreadReplyRepository;
 import com.fyp.backend.repository.ThreadRepository;
 import com.fyp.backend.repository.UserRepository;
+import com.fyp.backend.dto.NameParts;
+import com.fyp.backend.dto.ReportDto;
 import com.fyp.backend.dto.ReportResolutionDto;
 import com.fyp.backend.dto.ModerationEvent;
 import com.fyp.backend.model.Course;
@@ -298,12 +300,20 @@ class MessageReportServiceTest {
         Timestamp from = Timestamp.valueOf("2026-07-01 00:00:00");
         Timestamp to = Timestamp.valueOf("2026-07-31 23:59:59");
         Pageable pageable = PageRequest.of(0, 20);
-        Page<MessageReport> expected = new PageImpl<>(List.of(pendingReport(1L)), pageable, 1);
+        MessageReport report = pendingReport(1L);
+        report.setSenderName("小明 王");
+        report.setReporterId(2L);
+        report.setReporterName("Old Name");
+        when(userRepository.findAllById(java.util.Set.of(1L, 2L)))
+                .thenReturn(List.of(user(1L, "小明", "王"), user(2L, "New", "Name")));
+        Page<MessageReport> expected = new PageImpl<>(List.of(report), pageable, 1);
         when(messageReportRepository.findAll(any(Specification.class), eq(pageable))).thenReturn(expected);
 
-        Page<MessageReport> actual = service.getReports("pending", from, to, pageable);
+        Page<ReportDto> actual = service.getReports("pending", from, to, pageable);
 
-        assertEquals(expected, actual);
+        ReportDto dto = ReportDto.from(report);
+        dto.setSenderNameParts(new NameParts("小明", "王"));
+        assertEquals(new PageImpl<>(List.of(dto), pageable, 1), actual);
         verify(messageReportRepository).findAll(any(Specification.class), eq(pageable));
     }
 

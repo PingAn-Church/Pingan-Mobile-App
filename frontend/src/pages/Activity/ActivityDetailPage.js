@@ -5,18 +5,15 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   ScrollView,
-  FlatList,
 } from "react-native";
 import { getEventById, checkInToEvent } from "../../service/EventService";
 import { getUserById } from "../../service/UserService";
-import { useRoute } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import { UserContext } from "../../context/UserContext";
 import UserIdentity from "../../components/UserIdentity";
 import EventRegistrationPanel from "../../components/Events/EventRegistrationPanel";
 import { Ionicons, FontAwesome } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
 import i18n from "../../../i18n";
 import { LanguageContext } from "../../context/LanguageContext";
 import RichText from "../../components/RichText";
@@ -33,7 +30,7 @@ export default function ActivityDetailPage() {
 
   useEffect(() => {
     if (!user) return;
-    console.log("user id:", user.id ? user.id : "null");
+    let active = true;
 
     navigation.setOptions({
       headerBackTitle: i18n.t("back"),
@@ -41,61 +38,32 @@ export default function ActivityDetailPage() {
 
     const fetchEventDetails = async () => {
       const data = await getEventById(eventId);
-      console.log("event: ", data);
-      setEvent(data);
+      if (!active) return;
+      setEvent(data?.error ? null : data);
       setLoading(false);
     };
 
     fetchEventDetails();
+    return () => { active = false; };
   }, [eventId, user, language]);
 
-  const convertToDateTime = (dateString, timeString) => {
-    if (!dateString || !timeString) return NaN;
+  // The server computes these instants in the event's time zone, including
+  // overnight events. Use the same one-hour check-in window on this screen.
+  const [now, setNow] = useState(Date.now);
+  const hour = 60 * 60 * 1000;
+  const opensAt = Date.parse(event?.startAt) - hour;
+  const closesAt = Date.parse(event?.endAt) + hour;
+  const canCheckIn = now >= opensAt && now <= closesAt;
+  const isPastEvent = now > closesAt;
 
-    // Ensure timeString is in the format "HH:MM AM/PM"
-    timeString = timeString.replace(/\u202F/g, " ").trim(); // Fix non-breaking spaces
-
-    // Parse time correctly
-    const timeRegex = /^(\d{1,2}):(\d{2})\s?(AM|PM)$/;
-    const match = timeString.match(timeRegex);
-
-    if (!match) {
-      console.warn("Invalid time format:", timeString);
-      return NaN;
-    }
-
-    let [, hours, minutes, modifier] = match;
-    hours = parseInt(hours, 10);
-    minutes = parseInt(minutes, 10);
-
-    if (modifier === "PM" && hours !== 12) hours += 12;
-    if (modifier === "AM" && hours === 12) hours = 0;
-
-    // Create a new Date object with the correct time
-    const eventDateTime = new Date(dateString);
-    eventDateTime.setHours(hours, minutes, 0, 0);
-
-    return eventDateTime;
-  };
-
-  const today = new Date();
-  const eventStartTime =
-    event && event.date && event.startTime
-      ? convertToDateTime(event.date, event.startTime)
-      : null;
-  const eventEndTime =
-    event && event.date && event.endTime
-      ? convertToDateTime(event.date, event.endTime)
-      : null;
-
-  const canCheckIn =
-    eventStartTime &&
-    eventEndTime &&
-    today >= new Date(eventStartTime.getTime() - 60 * 60 * 1000) && // 1 hour before start
-    today <= new Date(eventEndTime.getTime() + 60 * 60 * 1000); // 1 hour after end
-
-  const isPastEvent =
-    eventEndTime && today > new Date(eventEndTime.getTime() + 60 * 60 * 1000); // more than 1 hour after end
+  useEffect(() => {
+    // A reminder may be opened just before check-in becomes available.
+    const next = now < opensAt ? opensAt : closesAt + 1;
+    if (!Number.isFinite(next) || next <= now) return;
+    const delay = Math.min(Math.max(next - Date.now(), 1), 24 * hour);
+    const timer = setTimeout(() => setNow(Date.now()), delay);
+    return () => clearTimeout(timer);
+  }, [now, opensAt, closesAt, hour]);
 
   const checkedInList = event?.checkedInUserIds ? event.checkedInUserIds : [];
 
@@ -177,11 +145,6 @@ export default function ActivityDetailPage() {
       <Text style={styles.title}>{event.title}</Text>
 
       <View style={styles.infoContainer}>
-        <FontAwesome name="info-circle" size={30} color="#007AFF" />
-        <RichText style={styles.description}>{event.description}</RichText>
-      </View>
-
-      <View style={styles.infoContainer}>
         <Ionicons name="calendar-outline" size={30} color="#007AFF" />
         <Text style={styles.detail}>
           {event.date} | {event.startTime + " - " + event.endTime}
@@ -220,6 +183,13 @@ export default function ActivityDetailPage() {
       )}
 
       <EventRegistrationPanel eventId={eventId} />
+
+      {!!event.description && (
+        <View style={styles.infoContainer}>
+          <FontAwesome name="info-circle" size={30} color="#007AFF" />
+          <RichText style={styles.description}>{event.description}</RichText>
+        </View>
+      )}
 
       <View style={styles.adminContainer}>
         {checkedInUsers.length > 0 ? (

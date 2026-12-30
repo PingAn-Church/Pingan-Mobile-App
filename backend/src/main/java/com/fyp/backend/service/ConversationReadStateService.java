@@ -26,6 +26,7 @@ public class ConversationReadStateService {
 
     private final ConversationReadStateRepository readStateRepository;
     private final MessageRepository messageRepository;
+    private final com.fyp.backend.repository.ScheduledChatRepository scheduled;
 
     /**
      * Marks everything currently in the conversation as read for this person.
@@ -38,6 +39,11 @@ public class ConversationReadStateService {
     public Long markRead(Long conversationId, Long userId) {
         if (conversationId == null || userId == null) return null;
         Long newest = messageRepository.findNewestMessageId(conversationId);
+        return advanceTo(conversationId, userId, newest);
+    }
+
+    @Transactional
+    public Long advanceTo(Long conversationId, Long userId, Long newest) {
         if (newest == null) return null;
         Long current = readStateRepository.findByConversationIdAndUserId(conversationId, userId)
                 .map(ConversationReadState::getLastReadMessageId)
@@ -77,15 +83,18 @@ public class ConversationReadStateService {
     @Transactional
     public void forget(Long conversationId, Long userId) {
         readStateRepository.deleteByConversationIdAndUserId(conversationId, userId);
+        scheduled.deleteByConversationIdAndOwnerId(conversationId, userId);
     }
 
     @Transactional
     public void forgetConversation(Long conversationId) {
         readStateRepository.deleteByConversationId(conversationId);
+        scheduled.deleteByConversationId(conversationId);
     }
 
     @Transactional
     public void forgetUser(Long userId) {
         readStateRepository.deleteByUserId(userId);
+        scheduled.deleteByOwnerId(userId);
     }
 }

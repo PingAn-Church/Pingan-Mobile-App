@@ -82,6 +82,16 @@ public class GroupConversation extends Conversation {
     )
     private List<User> admins;
 
+    // Decorative, scoped to this group. Never part of an authorization decision.
+    @ElementCollection
+    @CollectionTable(name = "group_member_labels", joinColumns = @JoinColumn(name = "group_id"))
+    @MapKeyColumn(name = "user_id")
+    @Column(name = "label", length = 20, nullable = false)
+    @lombok.EqualsAndHashCode.Exclude
+    @lombok.ToString.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.Map<Long, String> memberLabels = new java.util.HashMap<>();
+
     // ✅ Override to provide participant list
     @Override
     public List<User> getParticipants() {

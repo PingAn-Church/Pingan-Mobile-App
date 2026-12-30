@@ -14,6 +14,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fyp.backend.dto.NameParts;
 import com.fyp.backend.dto.ReportDto;
 import com.fyp.backend.dto.ReportResolutionDto;
 import com.fyp.backend.dto.ModerationEvent;
@@ -252,12 +253,27 @@ public class MessageReportService {
     }
 
     /** Paged report queue, optionally filtered by status and reportedAt range. */
-    public Page<MessageReport> getReports(String status, Timestamp from, Timestamp to, Pageable pageable) {
+    public Page<ReportDto> getReports(String status, Timestamp from, Timestamp to, Pageable pageable) {
         String normalizedStatus = normalizeStatus(status);
         if (from != null && to != null && from.after(to)) {
             throw new IllegalArgumentException("from must be before or equal to to.");
         }
-        return messageReportRepository.findAll(reportFilter(normalizedStatus, from, to), pageable);
+        Page<MessageReport> page = messageReportRepository.findAll(reportFilter(normalizedStatus, from, to), pageable);
+        Set<Long> ids = new LinkedHashSet<>();
+        for (MessageReport report : page) {
+            if (report.getSenderId() != null) ids.add(report.getSenderId());
+            if (report.getReporterId() != null) ids.add(report.getReporterId());
+            if (report.getResolvedById() != null) ids.add(report.getResolvedById());
+        }
+        Map<Long, User> users = new LinkedHashMap<>();
+        if (!ids.isEmpty()) userRepository.findAllById(ids).forEach(user -> users.put(user.getId(), user));
+        return page.map(report -> {
+            ReportDto dto = ReportDto.from(report);
+            dto.setSenderNameParts(NameParts.matching(users.get(dto.getSenderId()), dto.getSenderName()));
+            dto.setReporterNameParts(NameParts.matching(users.get(dto.getReporterId()), dto.getReporterName()));
+            dto.setResolvedByNameParts(NameParts.matching(users.get(dto.getResolvedById()), dto.getResolvedByName()));
+            return dto;
+        });
     }
 
     private Specification<MessageReport> reportFilter(String status, Timestamp from, Timestamp to) {

@@ -59,7 +59,7 @@
 //       <Text style={styles.threadAuthor}>by {thread.createdByName}</Text>
 
 //       <FlatList
-//         data={replies}
+//         data={visibleReplies}
 //         keyExtractor={(item) => item.id.toString()}
 //         contentContainerStyle={{ paddingVertical: 16 }}
 //         renderItem={({ item }) => (
@@ -249,6 +249,9 @@ const formatDateTime = (isoDate) => {
 };
 
 const ThreadDetailPage = ({ route }) => {
+  const targetId = route.params?.replyId;
+  const [expanded, setExpanded] = useState(!targetId);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [thread, setThread] = useState(route.params.thread);
   const [replies, setReplies] = useState([]);
   const [newReply, setNewReply] = useState("");
@@ -292,7 +295,7 @@ const ThreadDetailPage = ({ route }) => {
   const [editingReplyId, setEditingReplyId] = useState(null);
   const [editContent, setEditContent] = useState("");
   const [replyCursor, setReplyCursor] = useState(null);
-  const [repliesHasMore, setRepliesHasMore] = useState(true);
+  const [repliesHasMore, setRepliesHasMore] = useState(false);
   const [repliesLoading, setRepliesLoading] = useState(false);
 
   const flatListRef = useRef();
@@ -311,7 +314,7 @@ const ThreadDetailPage = ({ route }) => {
   useEffect(() => {
     if (route.params?.thread) {
       setThread(route.params.thread); // 👈 update thread when coming back
-      loadThreadAndReplies(); // 👈 fetch updated replies
+      loadThreadAndReplies(route.params.thread.id);
     }
   }, [route.params?.thread]);
 
@@ -386,18 +389,26 @@ const ThreadDetailPage = ({ route }) => {
     [navigation, thread.id, user?.admin, user?.id]
   );
 
-  const loadThreadAndReplies = async () => {
+  const loadThreadAndReplies = async (threadId = thread.id) => {
     try {
       const [updatedThread, repliesPage] = await Promise.all([
-        fetchThreadById(thread.id),
-        fetchReplies(thread.id, { size: 20 }),
+        fetchThreadById(threadId),
+        fetchReplies(threadId, { size: 20 }),
       ]);
       setThread(updatedThread);
+      setLoadFailed(false);
       const items = Array.isArray(repliesPage?.data) ? repliesPage.data : [];
+      // Preserve the normal cursor even when an older reply is pinned above this page.
+      if (targetId && !items.some((item) => String(item.id) === targetId)) {
+        const target = await fetchReplyById(targetId).catch(() => null);
+        if (String(target?.threadId) === String(threadId)) items.unshift(target);
+      }
       setReplies(items);
       setReplyCursor(repliesPage?.pagination?.nextCursor || null);
       setRepliesHasMore(Boolean(repliesPage?.pagination?.hasMore));
     } catch (error) {
+      setLoadFailed(true);
+      if (!thread.title) return;
       showAlert(i18n.t("error"), i18n.t("loadThreadFailed"), [
         { text: i18n.t("ok") },
       ]);
@@ -624,6 +635,18 @@ const ThreadDetailPage = ({ route }) => {
     </View>
   );
 
+  if (route.params.notificationKey && !thread.title) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
+        <Text>{i18n.t(loadFailed ? "threadUnavailable" : "loading")}</Text>
+        {loadFailed && <Button title={i18n.t("retry")} onPress={handleRefresh} disabled={refreshing} />}
+      </View>
+    );
+  }
+
+  const target = replies.find((reply) => String(reply.id) === targetId);
+  const visibleReplies = target ? [target, ...replies.filter((reply) => reply !== target)] : replies;
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -687,54 +710,66 @@ const ThreadDetailPage = ({ route }) => {
                   </TouchableOpacity>
                 </View>
 
-                {!threadShadowHidden && !!thread.coverImage && (
-                  <FittedImage
-                    uri={thread.coverImage}
-                    type="thread"
-                    placeholderRatio={16 / 9}
-                    style={styles.threadCover}
-                    onPress={openPhoto}
-                  />
+                {!!target && !threadShadowHidden && (
+                  <TouchableOpacity onPress={() => setExpanded((open) => !open)} accessibilityRole="button"
+                    accessibilityState={{ expanded }} style={{ paddingVertical: 10 }}>
+                    <Text style={{ color: "#006B63", fontWeight: "700" }}>
+                      {i18n.t(expanded ? "collapse" : "showTopicBody")}
+                    </Text>
+                  </TouchableOpacity>
                 )}
+                {(expanded || !target) && (
+                  <>
+                    {!threadShadowHidden && !!thread.coverImage && (
+                      <FittedImage
+                        uri={thread.coverImage}
+                        type="thread"
+                        placeholderRatio={16 / 9}
+                        style={styles.threadCover}
+                        onPress={openPhoto}
+                      />
+                    )}
 
-                {!threadShadowHidden && (
-                  <RichText style={styles.threadContent}>{thread.content}</RichText>
-                )}
+                    {!threadShadowHidden && (
+                      <RichText style={styles.threadContent}>{thread.content}</RichText>
+                    )}
 
-                <View
-                  style={{
-                    marginTop: 10,
-                    flexDirection: "row",
-                    justifyContent: "flex-end",
-                    gap: 20,
-                  }}
-                >
-                  {!threadShadowHidden && (
-                    <>
-                      {user?.id === thread.createdById && (
-                        <TouchableOpacity
-                          onPress={() =>
-                            navigation.navigate("EditThread", { thread })
-                          }
-                        >
-                          <Text style={{ color: "#007bff" }}>{i18n.t("edit")}</Text>
-                        </TouchableOpacity>
+                    <View
+                      style={{
+                        marginTop: 10,
+                        flexDirection: "row",
+                        justifyContent: "flex-end",
+                        gap: 20,
+                      }}
+                    >
+                      {!threadShadowHidden && (
+                        <>
+                          {user?.id === thread.createdById && (
+                            <TouchableOpacity
+                              onPress={() =>
+                                navigation.navigate("EditThread", { thread })
+                              }
+                            >
+                              <Text style={{ color: "#007bff" }}>{i18n.t("edit")}</Text>
+                            </TouchableOpacity>
+                          )}
+
+                          {(user?.id === thread.createdById || user?.admin) && (
+                            <TouchableOpacity onPress={handleDeleteThread}>
+                              <Text style={{ color: "#e74c3c" }}>{i18n.t("delete")}</Text>
+                            </TouchableOpacity>
+                          )}
+                        </>
                       )}
 
-                      {(user?.id === thread.createdById || user?.admin) && (
-                        <TouchableOpacity onPress={handleDeleteThread}>
-                          <Text style={{ color: "#e74c3c" }}>{i18n.t("delete")}</Text>
+                      {user?.id !== thread.createdById && !thread.reported && (
+                        <TouchableOpacity onPress={handleReportThread}>
+                          <Text style={{ color: "#e67e22" }}>{i18n.t("report")}</Text>
                         </TouchableOpacity>
                       )}
-                    </>
-                  )}
-
-                  {user?.id !== thread.createdById && !thread.reported && (
-                    <TouchableOpacity onPress={handleReportThread}>
-                      <Text style={{ color: "#e67e22" }}>{i18n.t("report")}</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
+                    </View>
+                  </>
+                )}
               </View>
 
               <Text style={styles.repliesHeader}>{i18n.t("replies")}</Text>
@@ -760,7 +795,7 @@ const ThreadDetailPage = ({ route }) => {
             );
           }
           return (
-          <View style={styles.replyItem}>
+          <View style={[styles.replyItem, item === target && styles.notifiedReply]}>
             <Text style={styles.replyAuthor}>
               {formatName(item.authorFirstName, item.authorLastName) || item.authorName} • {formatDateTime(item.createdAt)}
             </Text>
@@ -922,6 +957,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
 
+  notifiedReply: { backgroundColor: "#EBFAF6", borderLeftWidth: 4, borderLeftColor: "#00746B" },
   replyItem: {
     backgroundColor: "#f9f9f9",
     borderRadius: 10,

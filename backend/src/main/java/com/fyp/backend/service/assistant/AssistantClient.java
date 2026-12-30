@@ -96,7 +96,7 @@ public class AssistantClient {
             // The last round is answered without tools, so a model that keeps
             // reaching for them is forced to produce something rather than
             // spending the budget and returning nothing.
-            boolean toolsOffered = round < properties.getMaxToolRounds();
+            boolean toolsOffered = tools != null && round < properties.getMaxToolRounds();
             JsonNode message = send(conversation, toolsOffered ? tools : null);
             if (message == null) {
                 return null;

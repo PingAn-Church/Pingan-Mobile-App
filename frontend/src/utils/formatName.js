@@ -4,7 +4,7 @@ import i18n from "../../i18n";
 // name is written in Chinese characters (no separating space) or Latin (keep a space).
 const CJK_REGEX = /[㐀-䶿一-鿿豈-﫿]/;
 
-const isChineseLocale = (language) => {
+export const isChineseLocale = (language) => {
   const lang = (language || i18n.locale || "en").toString().toLowerCase();
   return lang.startsWith("zh");
 };

@@ -1,3 +1,6 @@
+import i18n from "../../../i18n";
+import { useIsFocused } from "@react-navigation/native";
+import { pauseChatAudio } from "./VoicePlayer";
 import { showAlert } from "../../utils/showAlert";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -45,6 +48,11 @@ const VoiceRecorder = ({
   const isRecordingRef = useRef(false);
   const pressActiveRef = useRef(false);
   const elapsedRef = useRef(0);
+  const focused = useIsFocused();
+  const [locked, setLocked] = useState(false);
+  const gesture = useRef(null);
+  const preparing = useRef(false);
+  const started = useRef(0);
   const controlSize = Math.max(40, buttonSize);
 
   // expo-audio's recorder and player are hooks, so they replace the imperative
@@ -81,6 +89,8 @@ const VoiceRecorder = ({
    * there is no longer anyone in front of the preview to decide whether to send.
    */
   const cancelRecording = useCallback(() => {
+    gesture.current = null;
+    setLocked(false);
     pressActiveRef.current = false;
     if (!isRecordingRef.current) return;
 
@@ -93,6 +103,10 @@ const VoiceRecorder = ({
     recorder.stop().catch(() => {});
     setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
   }, [clearDurationTimer, recorder]);
+
+  useEffect(() => {
+    if (!focused) cancelRecording();
+  }, [focused, cancelRecording]);
 
   // Backgrounding cannot be undone with a finger still on the button, so anything
   // still recording is abandoned rather than left holding the mic open.
@@ -126,14 +140,16 @@ const VoiceRecorder = ({
   };
 
   const startRecording = async () => {
-    if (isRecordingRef.current) return;
+    if (preparing.current || isRecordingRef.current) return;
+    preparing.current = true;
+    pauseChatAudio();
     pressActiveRef.current = true;
 
     try {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) {
         pressActiveRef.current = false;
-        showAlert("Permission Required", "Please allow microphone access to record voice messages.");
+        showAlert(i18n.t("error"), i18n.t("chatNeedMic"));
         return;
       }
 
@@ -148,7 +164,13 @@ const VoiceRecorder = ({
       });
 
       await recorder.prepareToRecordAsync();
+      if (!pressActiveRef.current) {
+        await recorder.stop();
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+        return;
+      }
       recorder.record();
+      started.current = Date.now();
 
       isRecordingRef.current = true;
       elapsedRef.current = 0;
@@ -168,11 +190,18 @@ const VoiceRecorder = ({
         }
       }, 1000);
     } catch {
-      showAlert("Error", "Failed to start recording. Please try again.");
+      cancelRecording();
+      setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      showAlert(i18n.t("error"), i18n.t("chatRecordError"));
+    } finally {
+      preparing.current = false;
     }
   };
 
   const stopRecording = async () => {
+    gesture.current = null;
+    setLocked(false);
+    const elapsedMs = Date.now() - started.current;
     pressActiveRef.current = false;
 
     // Read the ref, not isRecording. onPressOut can fire before React has
@@ -195,21 +224,21 @@ const VoiceRecorder = ({
 
       // The recorder exposes the finished file on itself rather than returning it.
       const uri = recorder.uri;
-      // From the ref, not recordingDuration: the auto-stop calls this from the
-      // interval callback, whose closure still holds the state value from the
-      // render that started the recording — always 0, which would discard the clip.
-      const duration = elapsedRef.current;
+      const duration = Math.min(MAX_RECORDING_SECONDS, Math.max(1, Math.round(elapsedMs / 1000)));
 
       elapsedRef.current = 0;
       setRecordingDuration(0);
 
-      if (!uri || duration <= 0) return;
+      if (!uri || elapsedMs < 350) {
+        showAlert(i18n.t("chatKind_voice"), i18n.t("chatVoiceHold"));
+        return;
+      }
 
       setRecordedUri(uri);
       setRecordedDuration(duration);
       setShowPreview(true);
     } catch {
-      showAlert("Error", "Failed to stop recording. Please try again.");
+      showAlert(i18n.t("error"), i18n.t("chatRecordError"));
     }
   };
 
@@ -237,7 +266,7 @@ const VoiceRecorder = ({
 
       previewPlayer.play();
     } catch {
-      showAlert("Error", "Failed to play recording.");
+      showAlert(i18n.t("error"), i18n.t("chatRecordError"));
     }
   };
 
@@ -294,14 +323,37 @@ const VoiceRecorder = ({
           >
             <View style={styles.recordDot} />
             <Text numberOfLines={1} style={styles.recordingBadgeText}>
-              Recording {formatDuration(recordingDuration)} / {formatDuration(MAX_RECORDING_SECONDS)}
+              {formatDuration(recordingDuration)} · {i18n.t(locked ? "chatVoiceStop" : "chatVoiceSlide")}
             </Text>
           </View>
         ) : null}
 
-        <TouchableOpacity
-          onPressIn={startRecording}
-          onPressOut={stopRecording}
+        <View
+          accessible accessibilityRole="button" accessibilityLabel={i18n.t(locked ? "chatVoiceStop" : "chatVoiceHold")}
+          onAccessibilityTap={() => {
+            if (locked) stopRecording();
+            else { setLocked(true); startRecording(); }
+          }}
+          onStartShouldSetResponder={() => true}
+          onResponderGrant={event => {
+            if (locked) { stopRecording(); return; }
+            const { pageX, pageY } = event.nativeEvent;
+            gesture.current = { pageX, pageY };
+            startRecording();
+          }}
+          onResponderMove={event => {
+            const start = gesture.current;
+            if (!start || !isRecordingRef.current) return;
+            const { pageX, pageY } = event.nativeEvent;
+            if (pageX < start.pageX - 64) cancelRecording();
+            else if (pageY < start.pageY - 55) {
+              gesture.current = null;
+              setLocked(true);
+            }
+          }}
+          onResponderRelease={() => { if (gesture.current) stopRecording(); }}
+          onResponderTerminationRequest={() => false}
+          onResponderTerminate={cancelRecording}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[
             styles.iconButton,
@@ -312,20 +364,19 @@ const VoiceRecorder = ({
             },
             isRecording ? styles.iconButtonRecording : null,
           ]}
-          activeOpacity={0.85}
         >
           <Ionicons
-            name="mic"
+            name={locked ? "stop" : "mic"}
             size={isRecording ? iconSize + 4 : iconSize}
             color={isRecording ? "#FFFFFF" : iconColor}
           />
-        </TouchableOpacity>
+        </View>
       </View>
 
       <Modal visible={showPreview} transparent animationType="fade" onRequestClose={handleCancel}>
         <View style={styles.modalOverlay}>
           <View style={styles.previewCard}>
-            <Text style={styles.previewTitle}>Voice Message</Text>
+            <Text style={styles.previewTitle}>{i18n.t("chatKind_voice")}</Text>
 
             <View style={styles.playbackRow}>
               <TouchableOpacity onPress={togglePlayback} style={styles.playButton} activeOpacity={0.85}>
@@ -355,7 +406,7 @@ const VoiceRecorder = ({
             <View style={styles.actionsRow}>
               <TouchableOpacity style={[styles.actionButton, styles.cancelButton]} onPress={handleCancel}>
                 <Ionicons name="close" size={14} color="#1F2937" />
-                <Text style={[styles.actionText, styles.cancelText]}>Cancel</Text>
+                <Text style={[styles.actionText, styles.cancelText]}>{i18n.t("cancel")}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -364,12 +415,12 @@ const VoiceRecorder = ({
                 disabled={isSending}
               >
                 <Ionicons name="arrow-up" size={14} color="#FFFFFF" />
-                <Text style={[styles.actionText, styles.sendText]}>Send</Text>
+                <Text style={[styles.actionText, styles.sendText]}>{i18n.t("send")}</Text>
               </TouchableOpacity>
             </View>
 
             <Text style={styles.previewHint}>
-              {Platform.OS === "ios" ? "Preview before sending" : "Tap play to preview"}
+              {i18n.t("chatVoicePreview")}
             </Text>
           </View>
         </View>

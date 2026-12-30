@@ -23,6 +23,7 @@ import AuthSwitchLink from "../../components/AuthSwitchLink";
 import PressToRevealPasswordInput from "../../components/PressToRevealPasswordInput";
 
 const LoginPage = () => {
+  const passwordRef = React.useRef(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -118,6 +119,10 @@ const LoginPage = () => {
         <View style={styles.formContainer}>
           <TextInput
             placeholder={i18n.t("email")}
+            autoComplete="email"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -126,6 +131,10 @@ const LoginPage = () => {
           />
           <PressToRevealPasswordInput
             placeholder={i18n.t("password")}
+            inputRef={passwordRef}
+            autoComplete="current-password"
+            returnKeyType="go"
+            onSubmitEditing={handleLogin}
             value={password}
             onChangeText={setPassword}
             containerStyle={styles.passwordInputContainer}
@@ -229,6 +238,10 @@ export function ForgotPasswordPage() {
         <View style={styles.formContainer}>
           <TextInput
             placeholder={i18n.t("enterEmail")}
+            autoCapitalize="none"
+            autoComplete="email"
+            returnKeyType="send"
+            onSubmitEditing={handleForgotPassword}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"

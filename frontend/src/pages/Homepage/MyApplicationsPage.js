@@ -26,7 +26,8 @@ const formatDate = (raw) => parseServerDate(raw)?.toLocaleDateString() ?? "";
  * Reloads on focus, so arriving from the form (or from an "application update"
  * push) always shows the current state.
  */
-export default function MyApplicationsPage() {
+export default function MyApplicationsPage({ route }) {
+  const focusId = route.params?.applicationId;
   const navigation = useNavigation();
   const { language } = useContext(LanguageContext);
 
@@ -47,7 +48,7 @@ export default function MyApplicationsPage() {
 
   const loadFirstPage = useCallback(async () => {
     try {
-      const res = await getMyApplications(0, PAGE_SIZE);
+      const res = await getMyApplications(0, PAGE_SIZE, focusId);
       setApplications(res?.data || []);
       setPage(0);
       setHasMore(Boolean(res?.pagination?.hasMore));
@@ -59,7 +60,7 @@ export default function MyApplicationsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [focusId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -72,7 +73,7 @@ export default function MyApplicationsPage() {
     setLoadingMore(true);
     try {
       const next = page + 1;
-      const res = await getMyApplications(next, PAGE_SIZE);
+      const res = await getMyApplications(next, PAGE_SIZE, focusId);
       const items = res?.data || [];
       setApplications((prev) => [...prev, ...items.filter((item) => !prev.some((p) => p.id === item.id))]);
       setPage(next);
@@ -140,7 +141,7 @@ export default function MyApplicationsPage() {
         </View>
       }
       renderItem={({ item }) => (
-        <View style={styles.card}>
+        <View style={[styles.card, String(item.id) === focusId && styles.selected]}>
           <View style={styles.cardHeader}>
             <Text style={styles.type}>{applicationTypeLabel(item.applicationType)}</Text>
             <ApplicationStatusBadge status={item.status} />
@@ -148,13 +149,13 @@ export default function MyApplicationsPage() {
           <Text style={styles.meta}>
             {i18n.t("applicationSubmittedOn", { date: formatDate(item.submittedAt) })}
           </Text>
-          {!!item.remarks && <Text style={styles.remarks}>{item.remarks}</Text>}
           {!!item.adminNote && (
             <View style={styles.reply}>
               <Text style={styles.replyLabel}>{i18n.t("applicationReply")}</Text>
               <Text style={styles.replyText}>{item.adminNote}</Text>
             </View>
           )}
+          {!!item.remarks && <Text style={styles.remarks}>{item.remarks}</Text>}
           {!!item.updatedAt && (
             <Text style={styles.meta}>
               {i18n.t("applicationUpdatedOn", { date: formatDate(item.updatedAt) })}
@@ -174,6 +175,7 @@ const styles = StyleSheet.create({
   message: { fontSize: 16, color: "gray", textAlign: "center" },
   button: { marginTop: 18, backgroundColor: "#007bff", paddingVertical: 11, paddingHorizontal: 26, borderRadius: 5 },
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  selected: { borderColor: "#08756D", borderWidth: 2, backgroundColor: "#F2FCFA" },
   card: {
     padding: 15,
     backgroundColor: "#fff",

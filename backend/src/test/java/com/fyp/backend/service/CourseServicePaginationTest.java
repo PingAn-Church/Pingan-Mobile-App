@@ -2,6 +2,7 @@ package com.fyp.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,7 +24,10 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
+import com.fyp.backend.dto.NameParts;
 import com.fyp.backend.model.Course;
+import com.fyp.backend.model.User;
+import com.fyp.backend.repository.UserRepository;
 import com.fyp.backend.repository.CategoryRepository;
 import com.fyp.backend.repository.CourseQuizRepository;
 import com.fyp.backend.repository.CourseRepository;
@@ -41,6 +45,7 @@ import com.fyp.backend.util.Pagination;
 class CourseServicePaginationTest {
 
     @Mock private CourseRepository courseRepository;
+    @Mock private UserRepository userRepository;
     @Mock private CategoryRepository categoryRepository;
     @Mock private CourseSectionRepository sectionRepository;
     @Mock private CourseVideoRepository videoRepository;
@@ -73,6 +78,29 @@ class CourseServicePaginationTest {
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(courseRepository).findByIsPublishedTrue(captor.capture());
         return captor.getValue();
+    }
+
+    @Test
+    void instructorNamesAreBatchedAndCustomCreditsArePreserved() {
+        Course named = publishedCourse(1);
+        Course custom = publishedCourse(2);
+        named.setInstructorId(7L);
+        custom.setInstructorId(7L);
+        named.setInstructorName("小明 王");
+        custom.setInstructorName("Team");
+        User instructor = new User();
+        instructor.setId(7L);
+        instructor.setFirstName("小明");
+        instructor.setLastName("王");
+        when(courseRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(custom, named));
+        when(userRepository.findAllById(List.of(7L))).thenReturn(List.of(instructor));
+
+        var result = courseService.courseSummariesById(List.of(1L, 2L));
+        assertEquals("小明 王", result.get(1L).get("instructor_name"));
+        assertEquals(new NameParts("小明", "王"), result.get(1L).get("instructor_name_parts"));
+        assertEquals("Team", result.get(2L).get("instructor_name"));
+        assertNull(result.get(2L).get("instructor_name_parts"));
+        verify(userRepository).findAllById(List.of(7L));
     }
 
     @Test

@@ -89,7 +89,7 @@ public class AchievementService {
             });
         }
         pushNotificationService.notifyLearningEvent(userId,
-                "push.learning.achievement.title", "push.learning.achievement.body", a.getName());
+                "achievement", a.getId(), a.getName());
     }
 
     public List<Map<String, Object>> getAchievements(Long userId) {

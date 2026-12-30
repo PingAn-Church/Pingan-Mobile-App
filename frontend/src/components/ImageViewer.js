@@ -40,7 +40,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
  * does not mount, and adding one changes touch handling everywhere. PanResponder
  * is built in and keeps the whole feature inside this component.
  */
-export default function ImageViewer({ visible, uri, actions = [], onClose }) {
+export default function ImageViewer({ visible, uri, actions = [], onClose, index = -1, count = 0, onStep }) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const scale = useRef(new Animated.Value(1)).current;
@@ -83,6 +83,8 @@ export default function ImageViewer({ visible, uri, actions = [], onClose }) {
 
   // Read through a ref: the PanResponder below is built once, so calling the
   // prop directly would pin whichever onClose the first render happened to pass.
+  const stepRef = useRef(null);
+  stepRef.current = index >= 0 && count > 1 ? onStep : null;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -156,6 +158,10 @@ export default function ImageViewer({ visible, uri, actions = [], onClose }) {
             return;
           }
 
+          if (Math.abs(gestureState.dx) > 55 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5) {
+            stepRef.current?.(gestureState.dx < 0 ? 1 : -1);
+            return;
+          }
           const travelled = Math.hypot(gestureState.dx, gestureState.dy);
           const quick = Date.now() - gesture.current.startedAt < TAP_MS;
           if (travelled < TAP_SLOP && quick) close();
@@ -193,6 +199,17 @@ export default function ImageViewer({ visible, uri, actions = [], onClose }) {
           />
         </Animated.View>
 
+        {index >= 0 && count > 1 && !zoomed && (
+          <View style={styles.pages}>
+            <TouchableOpacity disabled={!index} onPress={() => onStep(-1)} hitSlop={10} accessibilityLabel={i18n.t("movePhotoLeft")}>
+              <Ionicons name="chevron-back" size={24} color={index ? "white" : "#888"} />
+            </TouchableOpacity>
+            <Text style={{ color: "white" }}>{index + 1} / {count}</Text>
+            <TouchableOpacity disabled={index + 1 >= count} onPress={() => onStep(1)} hitSlop={10} accessibilityLabel={i18n.t("movePhotoRight")}>
+              <Ionicons name="chevron-forward" size={24} color={index + 1 < count ? "white" : "#888"} />
+            </TouchableOpacity>
+          </View>
+        )}
         {actions.length > 0 && (
           // Rendered after the stage so its touches win, which is what makes
           // "tap anywhere else to close" safe to apply to the whole backdrop.
@@ -285,6 +302,10 @@ const styles = StyleSheet.create({
   },
   actionTextDanger: {
     color: "#FF6B6B",
+  },
+  pages: {
+    position: "absolute", top: 50, alignSelf: "center", flexDirection: "row", alignItems: "center",
+    gap: 18, borderRadius: 22, padding: 8, backgroundColor: "rgba(0,0,0,0.55)",
   },
   closeButton: {
     position: "absolute",

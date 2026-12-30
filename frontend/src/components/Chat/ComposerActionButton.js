@@ -13,7 +13,7 @@ import i18n from "../../../i18n";
  * so the change reads as the same control changing mode — not as a different
  * button appearing under the thumb mid-type.
  */
-export default function ComposerActionButton({ mode, disabled: disabledProp, busy, onPress, style }) {
+export default function ComposerActionButton({ mode, disabled: disabledProp, busy, onPress, onLongPress, style }) {
   const sendMode = mode !== "plus";
   // A send in flight holds the button, as the old send button did.
   const disabled = !!disabledProp || !!busy;
@@ -61,6 +61,9 @@ export default function ComposerActionButton({ mode, disabled: disabledProp, bus
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={450}
+      accessibilityHint={onLongPress ? i18n.t("scheduleHint") : undefined}
       onPressIn={() => !disabled && pressTo(0.9)}
       onPressOut={() => pressTo(1)}
       disabled={disabled}

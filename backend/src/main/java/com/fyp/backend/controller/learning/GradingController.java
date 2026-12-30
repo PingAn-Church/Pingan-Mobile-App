@@ -40,10 +40,11 @@ public class GradingController {
             @RequestHeader("Authorization") String auth,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) Long courseId) {
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) Long attemptId) {
         User requester = userService.getUserFromToken(auth)
                 .orElseThrow(() -> ApiException.unauthorized("Not authenticated"));
-        Map<String, Object> result = quizService.pendingGrading(requester, page, size, courseId);
+        Map<String, Object> result = quizService.pendingGrading(requester, page, size, courseId, attemptId);
         return ApiResponse.ok((List<Map<String, Object>>) result.get("data"), result.get("pagination"));
     }
 
