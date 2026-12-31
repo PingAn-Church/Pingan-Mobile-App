@@ -24,6 +24,7 @@ import lombok.NoArgsConstructor;
 public class LastMessageDto {
 
     private Long messageId;
+    private Long replyToMessageId;
     private Long senderId;
     private String senderFirstName;
     private String senderLastName;
@@ -55,6 +56,11 @@ public class LastMessageDto {
         this.senderBot = sender != null && sender.isBot();
         this.senderDisplayNameZh = this.senderBot ? sender.getDisplayNameZh() : null;
         this.type = message.getType();
+        // A pin copies its source's text. Even a preview-only client needs
+        // the source id to redact that excerpt on a live removal.
+        if ("notice".equals(type) && message.getReplyTo() != null) {
+            this.replyToMessageId = message.getReplyTo().getId();
+        }
         this.timestamp = message.getTimestamp().toString();
         this.reported = Boolean.TRUE.equals(message.getReported());
         this.recalled = message.getRecalledAt() != null;

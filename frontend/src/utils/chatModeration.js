@@ -31,6 +31,7 @@ function applyToRow(row, change) {
   if (String(row.replyToMessageId ?? row.replyTo?.messageId) !== String(change.messageId)) return row;
   return {
     ...row,
+    ...(row.type === "notice" ? { content: "[原消息已移除 / Original message removed]" } : {}),
     replyToMessageId: change.deleted ? null : change.messageId,
     replyTo: change.deleted ? null : {
       messageId: change.messageId,

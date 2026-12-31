@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -15,6 +16,12 @@ import java.util.Optional;
 
 @Repository
 public interface GroupConversationRepository extends JpaRepository<GroupConversation, Long> {
+    @Modifying
+    @Query("update GroupConversation g set g.pinnedMessageId = null, g.pinnedNoticeMessageId = null, "
+            + "g.pinnedAt = null, g.pinnedById = null where g.id = :chat "
+            + "and (g.pinnedMessageId = :message or g.pinnedNoticeMessageId = :message)")
+    int clearNoticeForMessage(@Param("chat") Long chat, @Param("message") Long message);
+
     boolean existsByGroupIconContaining(String fragment);
     @EntityGraph(attributePaths = {"participants"})
     Optional<GroupConversation> findById(Long id);

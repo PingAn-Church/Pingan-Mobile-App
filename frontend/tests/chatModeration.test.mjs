@@ -54,6 +54,15 @@ test("recall replaces local media and redacts quotes even in a detached history 
   assert.deepEqual(applyMessageRemoval(result, recalled), result);
 });
 
+test("removing a pinned message clears the copied text in a notice preview without hiding other replies", () => {
+  const notice = { ...reply, type: "notice", content: "📌 original" };
+  for (const change of [removed, recalled]) {
+    const result = applyMessageRemoval({ ...chat, lastMessage: notice }, change);
+    assert.equal(result.lastMessage.content.includes("original"), false);
+    assert.equal(result.chatHistory.at(-1).content, reply.content);
+  }
+});
+
 test("older recalls do not appear at the end of the chat and last-message deletions do not leave previews", () => {
   const tail = { ...chat, chatHistory: [reply] };
   assert.deepEqual(applyMessageRemoval(tail, recalled).chatHistory.map(row => row.messageId), [10]);

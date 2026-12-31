@@ -28,12 +28,14 @@ export default function ChatExplorer({ conversationId, conversationType, languag
   const controller = useRef(null);
 
   const removedIds = useRef(new Set());
+  const stillVisible = row => !removedIds.current.has(String(row.messageId))
+    && !(row.type === "notice" && removedIds.current.has(String(row.replyToMessageId)));
   useEffect(() => {
     removedIds.current.clear();
     return subscribeMessageRemovals(conversationId, change => {
       const id = String(change.messageId);
       removedIds.current.add(id);
-      setResults(rows => rows.filter(row => String(row.messageId) !== id));
+      setResults(rows => rows.filter(stillVisible));
     });
   }, [conversationId]);
 
@@ -52,7 +54,7 @@ export default function ChatExplorer({ conversationId, conversationType, languag
         conversationId, conversationType, kind, sender, q, before, ...dates,
       }, "get", undefined, signal);
       if (signal.aborted) return;
-      const rows = page.messages.filter(row => !removedIds.current.has(String(row.messageId)));
+      const rows = page.messages.filter(stillVisible);
       setResults(prev => before ? [...prev, ...rows] : rows);
       setMore(page.hasMore);
     } catch {

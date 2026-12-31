@@ -607,6 +607,7 @@ public class ChatController {
     }
 
     @DeleteMapping("/deleteMessage")
+    @PreAuthorize("hasAnyRole('VERIFIED', 'ADMIN')")
     public ResponseEntity<MessageDto> deleteMessage(@RequestParam Long messageId, HttpServletRequest request) {
         Long loggedInUserId = userService.getUserIdFromToken(request.getHeader("Authorization"));
         if (loggedInUserId == null) {

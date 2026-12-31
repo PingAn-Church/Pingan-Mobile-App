@@ -924,8 +924,8 @@ public class ChatService {
             throw new ContentUnderReviewException();
         }
 
+        // An edit must not reopen the recall window or reorder the conversation.
         message.setContent(contentSanitizer.mask(newContent));
-        message.setTimestamp(new Timestamp(System.currentTimeMillis()));
         message = messageRepository.save(message);
 
         MessageDto updatedMessageDto = new MessageDto(message);
@@ -948,6 +948,15 @@ public class ChatService {
         return updatedMessageDto;
     }
 
+
+    private void clearNoticeReferences(Message message) {
+        if (!(message.getConversation() instanceof GroupConversation group)) return;
+        if (groupConversationRepository.clearNoticeForMessage(group.getId(), message.getId()) > 0) {
+            ConversationService.broadcastNoticeAfterCommit(messagingTemplate, group.getId(), null);
+        }
+        messageRepository.redactNoticeCopies(group.getId(), message.getId(),
+                "[原消息已移除 / Original message removed]");
+    }
 
     static boolean canModerateGroupMessage(User actor, Message message) {
         return actor != null && actor.isAdmin() && actor.isActive() && !actor.isDeletedAccount()
@@ -999,6 +1008,7 @@ public class ChatService {
                 ? mediaContent.substring(0, metadataSeparator)
                 : mediaContent;
 
+        clearNoticeReferences(message);
         reactionService.removeAllFor(messageId);
         pollService.removeForMessage(messageId);
         // Both bulk deletes clear the persistence context (see PollService), so the
@@ -1059,6 +1069,7 @@ public class ChatService {
                 ? mediaContent.substring(0, metadataSeparator)
                 : mediaContent;
 
+        clearNoticeReferences(message);
         reactionService.removeAllFor(messageId);
         pollService.removeForMessage(messageId);
         messageRepository.delete(message);

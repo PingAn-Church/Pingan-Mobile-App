@@ -254,6 +254,21 @@ class MessageRecallTest {
     }
 
     @Test
+    void recallClearsActivePinAndRemovesCopiedNoticeText() {
+        when(groupConversationRepository.clearNoticeForMessage(42L, 9L)).thenReturn(1);
+        when(messageRepository.findById(9L)).thenReturn(Optional.of(message));
+        when(messageRepository.save(message)).thenReturn(message);
+
+        chatService.recallMessageAndBroadcast(9L, 7L);
+
+        verify(messageRepository).redactNoticeCopies(eq(42L), eq(9L), anyString());
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        verify(messagingTemplate).convertAndSend(eq("/topic/conversation-42"),
+                org.mockito.ArgumentMatchers.<Object>argThat(payload -> payload instanceof java.util.Map<?, ?> map
+                        && "GROUP_NOTICE".equals(map.get("eventType")) && map.get("notice") == null));
+    }
+
+    @Test
     void recallingTwiceIsHarmless() {
         message.setRecalledAt(new Timestamp(System.currentTimeMillis()));
         message.setContent(ChatService.RECALLED_BODY);

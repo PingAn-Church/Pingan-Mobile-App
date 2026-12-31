@@ -100,6 +100,9 @@ class ChatMessageDeletionOrderingTest {
         assertEquals(42L, deletion.getConversationId());
         org.junit.jupiter.api.Assertions.assertNull(deletion.getContent());
         org.mockito.Mockito.verify(messageRepository).delete(message);
+        org.mockito.Mockito.verify(messageRepository).redactNoticeCopies(
+                org.mockito.ArgumentMatchers.eq(42L), org.mockito.ArgumentMatchers.eq(9L),
+                org.mockito.ArgumentMatchers.anyString());
 
         List<TransactionSynchronization> synchronizations =
                 TransactionSynchronizationManager.getSynchronizations();
