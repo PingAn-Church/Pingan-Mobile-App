@@ -230,7 +230,8 @@ export default function ImageViewer({ visible, uri, actions = [], onClose, index
                 />
                 <Text
                   style={[styles.actionText, action.destructive ? styles.actionTextDanger : null]}
-                  numberOfLines={1}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
                 >
                   {action.label}
                 </Text>
@@ -290,11 +291,12 @@ const styles = StyleSheet.create({
   action: {
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 72,
+    flex: 1,
     paddingVertical: 6,
     paddingHorizontal: 8,
   },
   actionText: {
+    textAlign: "center",
     marginTop: 6,
     fontSize: 12,
     fontWeight: "600",

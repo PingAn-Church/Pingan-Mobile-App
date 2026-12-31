@@ -51,7 +51,8 @@ import { ChatContext } from "../../context/ChatContext";
 import { LanguageContext } from "../../context/LanguageContext";
 import {
   sendMessageToDatabase,
-  deleteMessageFromDatabase,
+  recallMessage,
+  deleteGroupMessage,
   editMessageInDatabase,
   getConversationMuteStatus,
   setConversationMuteStatus,
@@ -101,7 +102,7 @@ import ScheduledMessages from "../../components/Chat/ScheduledMessages";
 import ChatExplorer from "../../components/Chat/ChatExplorer";
 import { chatRequest } from "../../service/chatExtras";
 import { subscribeMessageRemovals } from "../../service/ModerationEventService";
-import { applyRemovalToRows } from "../../utils/chatModeration";
+import { applyRemovalToRows, canModerateGroup, isLocalOnlyMessage, removalActions } from "../../utils/chatModeration";
 import { albumRows, containsMessage, readablePhoto } from "../../utils/chatAlbums";
 import PhotoReview from "../../components/Chat/PhotoReview";
 import ImageViewer from "../../components/ImageViewer";
@@ -181,16 +182,6 @@ const dedupeHistoryByMessageId = (history = []) => {
 
   return deduped.sort(sortByTimeAscending);
 };
-const isLocalOnlyMessage = (message) =>
-  typeof message?.messageId === "string" && message.messageId.startsWith("local-");
-// The server's chat.recall-window, mirrored so the menu offers "Recall" only
-// while it can still succeed; the server has the final say (409 past it).
-const RECALL_WINDOW_MS = 2 * 60 * 1000;
-const canRecall = (message) =>
-  !!message &&
-  !message.recalled &&
-  !isLocalOnlyMessage(message) &&
-  Date.now() - getMessageDate(message).getTime() <= RECALL_WINDOW_MS;
 // Up to this many photos in one go, each its own message, in the order picked.
 const MAX_PHOTOS_PER_SEND = 9;
 const getVoiceUploadConfig = (audioUri) => {
@@ -268,7 +259,7 @@ const getConversationPreview = (conversation, currentUserId) => {
 
   const content = messagePreview(lastMessage);
   const isMine = String(lastMessage?.senderId) === String(currentUserId);
-  return isMine ? `${i18n.t("chatPreviewYou")}: ${content}` : content;
+  return isMine && !lastMessage.recalledByAdmin ? `${i18n.t("chatPreviewYou")}: ${content}` : content;
 };
 
 const ChatNativeHeaderTitle = React.memo(function ChatNativeHeaderTitle({
@@ -334,6 +325,7 @@ export default function ChatPage({ route }) {
   const {
     conversations,
     loading: loadingConversations,
+    handleMessageRemoval,
     fetchInitialData,
     setConversations,
     setConversationMuted,
@@ -381,6 +373,8 @@ export default function ChatPage({ route }) {
   }, [imagePresignedUrls]);
   const conversation = conversations.find(c => String(c.conversationId) === String(conversationId));
   const conversationType = conversation?.conversationType || "";
+  const mayModerate = canModerateGroup(currentUser, conversationType);
+  const removalRequests = useRef(new Set());
   const historySync = useChatHistorySync({
     conversation, viewer: currentUser?.id, revision: historyRevision,
     notificationKey: route.params?.notificationKey, setConversations, markMessagesAsDelivered,
@@ -1359,7 +1353,8 @@ export default function ChatPage({ route }) {
         return {
           ...conv,
           chatHistory: nextHistory,
-          lastMessage: nextHistory.length ? nextHistory[nextHistory.length - 1] : conv.lastMessage,
+          lastMessage: nextHistory.length ? nextHistory[nextHistory.length - 1]
+            : isLocalOnlyMessage(conv.lastMessage) ? null : conv.lastMessage,
         };
       })
     );
@@ -1525,7 +1520,7 @@ export default function ChatPage({ route }) {
 
       updateConversationHistory((history) =>
         history.map((msg) =>
-          String(msg.messageId) === String(editingMessage.messageId)
+          !msg.recalled && String(msg.messageId) === String(editingMessage.messageId)
             ? { ...msg, content: newText, isEdited: true }
             : msg
         )
@@ -1544,7 +1539,7 @@ export default function ChatPage({ route }) {
       } catch (error) {
         updateConversationHistory((history) =>
           history.map((msg) =>
-            String(msg.messageId) === String(editingMessage.messageId)
+            !msg.recalled && String(msg.messageId) === String(editingMessage.messageId)
               ? { ...msg, content: oldText, isEdited: editingMessage.isEdited }
               : msg
           )
@@ -1711,52 +1706,48 @@ export default function ChatPage({ route }) {
     if (same(editingMessage)) restoreDraft(draftRef.current);
   }), [conversationId, editingMessage]);
 
-  const handleDeleteMessage = async (message) => {
-    if (!message?.messageId) return;
+  const actionsFor = message => removalActions(
+    message, currentUser, conversationType, Date.now() - getMessageDate(message).getTime()
+  );
 
-    const messageIdKey = String(message.messageId);
-    const snapshotTranslation = messageIdKey ? translations[messageIdKey] : null;
-    clearMessageTranslation(message.messageId);
-
-    if (isLocalOnlyMessage(message)) {
-      clearAckTimeout(message.localId || message.messageId);
-      updateConversationHistory((history) =>
-        history.filter((msg) => String(msg.messageId) !== String(message.messageId))
-      );
-      return;
-    }
-
-    // Recalled, not removed: the line stays as "you recalled a message" for
-    // everyone, so it turns into that here first and is put back if the server
-    // refuses — because the window has closed, or for any other reason.
-    const snapshot = message;
+  const confirmRemoval = async (message, action) => {
     const key = String(message.messageId);
-    updateConversationHistory((history) =>
-      history.map((msg) =>
-        String(msg.messageId) === key ? { ...msg, recalled: true, reactions: [], poll: null } : msg
-      )
-    );
-
+    if (removalRequests.current.has(key)) return;
+    removalRequests.current.add(key);
+    const removing = action === "deleteForEveryone";
+    const local = action === "delete";
+    const other = String(message.senderId) !== String(currentUser?.id);
+    const prompt = local ? "areYouSure" : removing ? "deleteForEveryoneConfirm"
+      : other ? "adminRecallConfirm" : "recallConfirm";
     try {
-      const recalled = await deleteMessageFromDatabase(message.messageId, conversationId, conversationType);
-      if (recalled?.messageId) {
-        updateConversationHistory((history) =>
-          history.map((msg) =>
-            String(msg.messageId) === key ? { ...msg, ...recalled, pending: false, failed: false } : msg
-          )
-        );
+      const confirmed = await confirmAction({
+        title: i18n.t(action),
+        message: i18n.t(prompt),
+        confirmText: i18n.t(action),
+        cancelText: i18n.t("cancel"),
+        destructive: true,
+      });
+      if (!confirmed) return;
+      if (local) {
+        clearMessageTranslation(message.messageId);
+        clearAckTimeout(message.localId || message.messageId);
+        updateConversationHistory(history => history.filter(row => String(row.messageId) !== key));
+      } else if (removing) {
+        await deleteGroupMessage(conversationId, message.messageId);
+        handleMessageRemoval({ conversationId, messageId: message.messageId, deleted: true });
+      } else {
+        const recalled = await recallMessage(message.messageId);
+        if (!recalled?.recalled) throw new Error("Missing recall confirmation");
+        handleMessageRemoval(recalled);
       }
     } catch (error) {
-      updateConversationHistory((history) =>
-        history.map((msg) => (String(msg.messageId) === key ? snapshot : msg))
-      );
-      if (snapshotTranslation) {
-        setTranslations((prev) => ({ ...prev, [messageIdKey]: snapshotTranslation }));
-      }
-      showAlert(
-        i18n.t("error"),
-        i18n.t(error?.status === 409 ? "recallWindowClosed" : "recallFailed")
-      );
+      // Wait for success before updating the history. A failed request must
+      // never restore a stale copy over a concurrent admin action.
+      const failure = removing ? "deleteForEveryoneFailed"
+        : error.response?.status === 409 ? "recallWindowClosed" : "recallFailed";
+      showAlert(i18n.t("error"), i18n.t(failure));
+    } finally {
+      removalRequests.current.delete(key);
     }
   };
 
@@ -2494,8 +2485,9 @@ export default function ChatPage({ route }) {
   const contextMessageIdKey = String(contextMessage?.messageId || "");
   // Translations are keyed on the words without their *markers* (see requestTranslation).
   const contextSourceContent = stripInlineMarkup(contextMessage?.content).trim();
-  const contextCanCopy = contextKind.canCopy && !contextMessage?.recalled;
-  const contextCanDownload = contextKind.canDownload;
+  const contextUnavailable = contextMessage?.recalled || contextMessage?.reported;
+  const contextCanCopy = contextKind.canCopy && !contextUnavailable;
+  const contextCanDownload = contextKind.canDownload && !contextUnavailable;
   const contextTargetLanguage = resolveTargetTranslationLanguage(
     contextSourceContent,
     language
@@ -2506,7 +2498,7 @@ export default function ChatPage({ route }) {
     contextKind.canTranslate &&
     !!contextMessageIdKey &&
     !!contextSourceContent &&
-    !contextMessage?.recalled;
+    !contextUnavailable;
   const contextHasVisibleTranslation =
     contextCanTranslate &&
     contextTranslation?.visible &&
@@ -2519,7 +2511,7 @@ export default function ChatPage({ route }) {
     contextMessage.senderId !== currentUser?.id &&
     !contextMessage.pending &&
     !contextMessage.failed &&
-    !contextMessage.recalled &&
+    !contextUnavailable &&
     !isLocalOnlyMessage(contextMessage);
   // Anything real can be answered — yours or theirs, words or media.
   const contextCanReply =
@@ -2527,16 +2519,12 @@ export default function ChatPage({ route }) {
     !messagingBlocked &&
     !contextMessage.pending &&
     !contextMessage.failed &&
-    !contextMessage.recalled &&
+    !contextUnavailable &&
     !isLocalOnlyMessage(contextMessage);
   // Group admins pin any real message as the notice — except a "📌" line itself.
   const contextCanPin = contextCanReply && isGroupAdmin && contextKind.bubble !== "notice";
-  const contextIsOwn = !!contextMessage && contextMessage.senderId === currentUser?.id;
-  // Your own message, still inside the recall window.
-  const contextCanRecall = contextIsOwn && !contextMessage?.pending && canRecall(contextMessage);
-  // A message that never left this device: it can be sent again, or dropped.
-  const contextIsLocalFailed =
-    contextIsOwn && !!contextMessage?.failed && isLocalOnlyMessage(contextMessage);
+  const contextRemovals = actionsFor(contextMessage);
+  const contextIsLocalFailed = contextRemovals.includes("delete");
 
   // Actions offered along the bottom of the full-screen photo. Same operations the
   // context menu exposes for an image, minus edit and translate, which are text-only.
@@ -2557,7 +2545,6 @@ export default function ChatPage({ route }) {
     const target = imageViewer.message;
     if (!target) return [];
 
-    const isOwn = target.senderId === currentUser?.id;
     const items = [];
 
     items.push({
@@ -2595,27 +2582,15 @@ export default function ChatPage({ route }) {
       },
     });
 
-    // Recall while the server still allows it; a photo that never left this
-    // device is simply removed.
-    const localFailed = isOwn && !!target.failed && isLocalOnlyMessage(target);
-    if ((isOwn && !target.pending && canRecall(target)) || localFailed) {
-      const recalling = !localFailed;
+    for (const action of actionsFor(target)) {
       items.push({
-        key: "delete",
-        icon: recalling ? "arrow-undo-outline" : "trash-outline",
-        label: i18n.t(recalling ? "recallMessage" : "delete"),
+        key: action,
+        icon: action === "recallMessage" ? "arrow-undo-outline" : "trash-outline",
+        label: i18n.t(action),
         destructive: true,
-        onPress: async () => {
+        onPress: () => {
           closeImageViewer();
-          const confirmed = await confirmAction({
-            title: i18n.t(recalling ? "recallMessage" : "delete"),
-            message: i18n.t(recalling ? "recallConfirm" : "areYouSure"),
-            confirmText: i18n.t(recalling ? "recallMessage" : "delete"),
-            cancelText: i18n.t("cancel"),
-            destructive: true,
-          });
-          if (!confirmed) return;
-          await handleDeleteMessage(target);
+          return confirmRemoval(target, action);
         },
       });
     }
@@ -2626,7 +2601,7 @@ export default function ChatPage({ route }) {
 
     return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imageViewer.message, currentUser?.id, language]);
+  }, [imageViewer.message, currentUser?.id, mayModerate, conversationId, conversationType, language]);
 
   const activeConversationIcon =
     conversationIconPaths[String(conversationId)] || "";
@@ -3246,6 +3221,7 @@ export default function ChatPage({ route }) {
               resolveImageUrl={resolveImageUrl}
               onOpenImage={openImageViewer}
               onLongPress={openContextMenu}
+              mayModerate={mayModerate}
               onMention={messagingBlocked || editingMessage ? undefined : (id, fullName) => {
                 applyMention({ id, fullName }, true);
                 textInputRef.current?.focus();
@@ -3425,7 +3401,7 @@ export default function ChatPage({ route }) {
             {contextMenu.message?.senderId === currentUser?.id &&
               contextKind.canEdit &&
               !contextMenu.message?.pending &&
-              !contextMenu.message?.recalled &&
+              !contextUnavailable &&
               !isLocalOnlyMessage(contextMenu.message) && (
                 <TouchableOpacity
                   style={styles.contextMenuItem}
@@ -3449,32 +3425,20 @@ export default function ChatPage({ route }) {
               </TouchableOpacity>
             )}
 
-            {/* Your own message: "Recall" while the server still allows it (it
-                becomes a placeholder for everyone); a failed one is simply
-                removed from this device, since nobody else ever saw it. */}
-            {(contextCanRecall || contextIsLocalFailed) && (
+            {contextRemovals.map(action => (
               <TouchableOpacity
+                key={action}
                 style={styles.contextMenuItem}
-                onPress={async () => {
-                  const selected = contextMenu.message;
-                  const recalling = canRecall(selected);
+                onPress={() => {
                   closeContextMenu();
-                  const confirmed = await confirmAction({
-                    title: i18n.t(recalling ? "recallMessage" : "delete"),
-                    message: i18n.t(recalling ? "recallConfirm" : "areYouSure"),
-                    confirmText: i18n.t(recalling ? "recallMessage" : "delete"),
-                    cancelText: i18n.t("cancel"),
-                    destructive: true,
-                  });
-                  if (!confirmed) return;
-                  await handleDeleteMessage(selected);
+                  confirmRemoval(contextMessage, action);
                 }}
               >
                 <Text style={[styles.contextMenuItemText, styles.contextMenuDangerText]}>
-                  {i18n.t(contextCanRecall ? "recallMessage" : "delete")}
+                  {i18n.t(action)}
                 </Text>
               </TouchableOpacity>
-            )}
+            ))}
 
             {contextCanReport && (
               <TouchableOpacity

@@ -101,6 +101,11 @@ const ChatImage = React.memo(function ChatImage({
       activeOpacity={0.92}
       onPress={() => onPress(message, uri)}
       onLongPress={onLongPress ? (event) => onLongPress(message, event) : undefined}
+      onContextMenu={onLongPress ? event => {
+        event.preventDefault();
+        event.stopPropagation();
+        onLongPress(message, event);
+      } : undefined}
       delayLongPress={300}
     >
       <Image

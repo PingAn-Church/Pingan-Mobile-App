@@ -1,3 +1,23 @@
+export const isLocalOnlyMessage = message =>
+  typeof message?.messageId === "string" && message.messageId.startsWith("local-");
+
+export const canModerateGroup = (user, conversationType) =>
+  conversationType === "group" && user?.admin === true && user.id != null;
+
+// Keep the regular sender's menu in sync with chat.recall-window. The server
+// always decides, including when the menu stays open past the deadline.
+export function removalActions(message, user, conversationType, ageMs) {
+  if (!message?.messageId || message.deleted || message.pending || user?.id == null) return [];
+  const own = String(message.senderId) === String(user.id);
+  if (isLocalOnlyMessage(message)) return own && message.failed ? ["delete"] : [];
+  if (message.failed) return [];
+  const moderator = canModerateGroup(user, conversationType);
+  const actions = [];
+  if (!message.recalled && (moderator || (own && ageMs <= 120000))) actions.push("recallMessage");
+  if (moderator) actions.push("deleteForEveryone");
+  return actions;
+}
+
 // Server IDs may arrive as strings from a notification or numbers from REST.
 const matches = (row, change) => row != null && String(row.messageId) === String(change.messageId);
 
