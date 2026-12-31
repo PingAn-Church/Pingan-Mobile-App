@@ -50,6 +50,8 @@
       <key>NSAllowsLocalNetworking</key>
       <true/>
     </dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Ping An uses the camera to take photos you can preview and send in chat.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>We need access to your microphone to record voice messages.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>

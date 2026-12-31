@@ -1,6 +1,6 @@
 import 'dotenv/config'
 
-// Single source for the iOS photo-library prompts. Three places declare these
+// Single source for the iOS camera and photo-library prompts. Three places declare these
 // keys — ios.infoPlist, the expo-image-picker plugin and the expo-media-library
 // plugin — and whichever wins at prebuild time is an implementation detail of
 // mod ordering. Pointing all of them at the same constants means the generated
@@ -8,7 +8,9 @@ import 'dotenv/config'
 //
 // Reading the library is never prompted for: both pickers use the system photo
 // picker, so only the file the user selects reaches the app. The add-only
-// prompt is the one users actually see, when saving an image to their gallery.
+// prompt is shown when saving an image to the gallery.
+const CAMERA_USAGE_DESCRIPTION =
+  "Ping An uses the camera to take photos you can preview and send in chat.";
 const PHOTO_LIBRARY_USAGE_DESCRIPTION =
   "We need access to your photo library so you can choose images to upload.";
 const PHOTO_LIBRARY_ADD_USAGE_DESCRIPTION =
@@ -57,6 +59,7 @@ export default {
             "UIInterfaceOrientationLandscapeLeft",
             "UIInterfaceOrientationLandscapeRight",
           ],
+          NSCameraUsageDescription: CAMERA_USAGE_DESCRIPTION,
           NSPhotoLibraryUsageDescription: PHOTO_LIBRARY_USAGE_DESCRIPTION,
           NSPhotoLibraryAddUsageDescription: PHOTO_LIBRARY_ADD_USAGE_DESCRIPTION,
           NSMicrophoneUsageDescription:
@@ -74,6 +77,7 @@ export default {
           backgroundColor: "#FFFFFF",
         },
         permissions: [
+          "CAMERA",
           "WRITE_EXTERNAL_STORAGE",
           "RECORD_AUDIO",
           "MODIFY_AUDIO_SETTINGS",
@@ -111,9 +115,7 @@ export default {
           "expo-image-picker",
           {
             photosPermission: PHOTO_LIBRARY_USAGE_DESCRIPTION,
-            // false also blocks android.permission.CAMERA — nothing in the app
-            // calls launchCameraAsync, so neither platform asks for the camera.
-            cameraPermission: false,
+            cameraPermission: CAMERA_USAGE_DESCRIPTION,
           },
         ],
         [
