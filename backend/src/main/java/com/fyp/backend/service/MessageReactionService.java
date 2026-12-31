@@ -159,6 +159,9 @@ public class MessageReactionService {
         if (!participant) {
             throw new IllegalArgumentException("You are not part of this conversation.");
         }
+        if (message.getRecalledAt() != null) {
+            throw new IllegalArgumentException("A recalled message cannot receive reactions.");
+        }
         // Hidden from everyone but its sender while under review; nobody else can
         // see it to react, and the sender reacting to their own would only draw eyes.
         if (Boolean.TRUE.equals(message.getReported())) {

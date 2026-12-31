@@ -58,7 +58,7 @@ public class Message {
     private Boolean reported = false;
 
     /**
-     * When the sender took the message back, or null. A recalled message keeps
+     * When the message was taken back, or null. A recalled message keeps
      * its row — the "X recalled a message" line needs somewhere to hang, and the
      * replies that quote it keep their anchor — but its body is replaced by
      * ChatService.RECALLED_BODY and its reactions, poll and media are gone.
@@ -66,6 +66,11 @@ public class Message {
      */
     @Column(name = "recalled_at")
     private Timestamp recalledAt;
+
+    // Null on older rows. A moderator taking back another person's message
+    // must not be attributed to the original author.
+    @Column(name = "recalled_by_admin")
+    private Boolean recalledByAdmin;
 
     private Timestamp timestamp;
 

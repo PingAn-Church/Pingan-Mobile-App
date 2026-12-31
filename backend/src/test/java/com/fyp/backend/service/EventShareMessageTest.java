@@ -156,7 +156,7 @@ class EventShareMessageTest {
         stored.setType("event");
         stored.setContent("📅 Sunday Service");
         stored.setTimestamp(new Timestamp(System.currentTimeMillis()));
-        when(messageRepository.findById(5L)).thenReturn(Optional.of(stored));
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(stored));
 
         assertThrows(IllegalArgumentException.class,
                 () -> chatService.editMessageAndBroadcast(5L, "📅 Something else", "group", 1L));

@@ -5,7 +5,6 @@ import com.fyp.backend.dto.CreatePollRequest;
 import com.fyp.backend.dto.MessageDto;
 import com.fyp.backend.dto.UserSummaryDto;
 import com.fyp.backend.model.GroupConversation;
-import com.fyp.backend.model.Message;
 import com.fyp.backend.model.MessageKind;
 import com.fyp.backend.service.AppGroupChatService;
 import com.fyp.backend.service.ChatService;
@@ -592,16 +591,15 @@ public class ChatController {
             return ResponseEntity.status(403).body(null);
         }
 
-        Message message = chatService.getMessageById(messageId);
-        if (!message.getSender().getId().equals(loggedInUserId)) {
-            return ResponseEntity.status(403).body(null);
-        }
-
         // Takes the message back for everyone (ChatService.recallMessageAndBroadcast).
         // Still answered at /deleteMessage: builds that call it to "delete" drop the
         // message locally and ignore the body, so they keep working unchanged.
         try {
-            return ResponseEntity.ok(chatService.recallMessageAndBroadcast(messageId));
+            return ResponseEntity.ok(chatService.recallMessageAndBroadcast(messageId, loggedInUserId));
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(403).build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
         } catch (IllegalStateException e) {
             // The recall window has closed; nothing changed.
             return ResponseEntity.status(409).body(null);

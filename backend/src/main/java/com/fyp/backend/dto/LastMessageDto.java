@@ -35,6 +35,7 @@ public class LastMessageDto {
     private boolean reported = false;
     // The newest message was taken back; the row previews "X recalled a message".
     private boolean recalled = false;
+    private boolean recalledByAdmin;
     private Map<String, String> deliveryStatus = Map.of();
 
     /**
@@ -57,6 +58,7 @@ public class LastMessageDto {
         this.timestamp = message.getTimestamp().toString();
         this.reported = Boolean.TRUE.equals(message.getReported());
         this.recalled = message.getRecalledAt() != null;
+        this.recalledByAdmin = this.recalled && Boolean.TRUE.equals(message.getRecalledByAdmin());
 
         boolean canViewReportedContent = viewer == null
                 || !this.reported

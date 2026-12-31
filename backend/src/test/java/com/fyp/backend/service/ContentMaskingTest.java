@@ -143,7 +143,7 @@ class ContentMaskingTest {
         message.setTimestamp(new Timestamp(System.currentTimeMillis()));
         message.setDeliveryStatuses(List.of());
 
-        when(messageRepository.findById(5L)).thenReturn(Optional.of(message));
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(message));
         when(messageRepository.save(any(Message.class))).thenAnswer(inv -> inv.getArgument(0));
 
         TransactionSynchronizationManager.initSynchronization();
