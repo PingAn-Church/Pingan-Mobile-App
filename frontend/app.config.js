@@ -1,6 +1,6 @@
 import 'dotenv/config'
 
-// Single source for the iOS photo-library prompts. Three places declare these
+// Single source for the iOS camera and photo-library prompts. Three places declare these
 // keys — ios.infoPlist, the expo-image-picker plugin and the expo-media-library
 // plugin — and whichever wins at prebuild time is an implementation detail of
 // mod ordering. Pointing all of them at the same constants means the generated
@@ -8,7 +8,9 @@ import 'dotenv/config'
 //
 // Reading the library is never prompted for: both pickers use the system photo
 // picker, so only the file the user selects reaches the app. The add-only
-// prompt is the one users actually see, when saving an image to their gallery.
+// prompt is shown when saving an image to the gallery.
+const CAMERA_USAGE_DESCRIPTION =
+  "Ping An uses the camera to take photos you can preview and send in chat.";
 const PHOTO_LIBRARY_USAGE_DESCRIPTION =
   "We need access to your photo library so you can choose images to upload.";
 const PHOTO_LIBRARY_ADD_USAGE_DESCRIPTION =
@@ -18,7 +20,7 @@ export default {
     expo: {
       name: "Ping An",
       slug: "pingan-mobile-app",
-      version: "1.4.0",
+      version: "1.4.1",
       // Tablets rotate freely (landscape sidebar layout); phones are locked to
       // portrait at runtime in App.js via expo-screen-orientation, and natively
       // on iPhone via the UISupportedInterfaceOrientations keys below. Keep
@@ -33,7 +35,7 @@ export default {
       },
       ios: {
         supportsTablet: true,
-        buildNumber: "10400",
+        buildNumber: "10401",
         // Push entitlement. It used to live only in the generated
         // ios/frontend.entitlements, which `expo prebuild --clean` rebuilds from
         // this config — so a regeneration silently dropped it and killed iOS
@@ -57,6 +59,7 @@ export default {
             "UIInterfaceOrientationLandscapeLeft",
             "UIInterfaceOrientationLandscapeRight",
           ],
+          NSCameraUsageDescription: CAMERA_USAGE_DESCRIPTION,
           NSPhotoLibraryUsageDescription: PHOTO_LIBRARY_USAGE_DESCRIPTION,
           NSPhotoLibraryAddUsageDescription: PHOTO_LIBRARY_ADD_USAGE_DESCRIPTION,
           NSMicrophoneUsageDescription:
@@ -74,6 +77,7 @@ export default {
           backgroundColor: "#FFFFFF",
         },
         permissions: [
+          "CAMERA",
           "WRITE_EXTERNAL_STORAGE",
           "RECORD_AUDIO",
           "MODIFY_AUDIO_SETTINGS",
@@ -86,7 +90,7 @@ export default {
           "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         ],
         package: "org.pingan.app",
-        versionCode: 10400,
+        versionCode: 10401,
         googleServicesFile: process.env.GOOGLE_SERVICES_JSON || "./google-services.json",
       },
       web: {
@@ -111,9 +115,7 @@ export default {
           "expo-image-picker",
           {
             photosPermission: PHOTO_LIBRARY_USAGE_DESCRIPTION,
-            // false also blocks android.permission.CAMERA — nothing in the app
-            // calls launchCameraAsync, so neither platform asks for the camera.
-            cameraPermission: false,
+            cameraPermission: CAMERA_USAGE_DESCRIPTION,
           },
         ],
         [
@@ -149,7 +151,7 @@ export default {
         IP_ADDR: process.env.IP_ADDR,
         ENABLE_LIBRE_TRANSLATE: process.env.ENABLE_LIBRE_TRANSLATE === "true",
         DISTRIBUTION_CHANNEL: process.env.DISTRIBUTION_CHANNEL || "direct",
-        ANDROID_VERSION_CODE: 10400,
+        ANDROID_VERSION_CODE: 10401,
         eas: {
           projectId: "39be103c-2ac5-446e-abc7-506f4c087c45",
         },

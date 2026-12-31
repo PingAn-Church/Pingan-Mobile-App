@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -902,34 +903,18 @@ public class ChatService {
 
 
 
-    public Message saveMessage(MessageDto messageDto, Conversation conversation, User sender, String conversationType) {
-        String timestampStr = java.time.LocalDateTime.now()
-                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-
-        Message message;
-        if (messageDto.getMessageId() != null) {
-            // Editing an existing message
-            message = messageRepository.findById(messageDto.getMessageId())
-                    .orElseThrow(() -> new IllegalArgumentException("Message not found"));
-            message.setContent(messageDto.getContent());
-            message.setTimestamp(Timestamp.valueOf(timestampStr));
-        } else {
-            // Creating a new message with conversationType
-            message = new Message(messageDto, conversation, sender, timestampStr);
-            message.setConversationType(conversationType);  // ✅ Ensure conversationType is set
-        }
-        return messageRepository.save(message);
-    }
-
     @Transactional
     public MessageDto editMessageAndBroadcast(Long messageId, String newContent, String conversationType, Long loggedInUserId) {
-        Message message = messageRepository.findById(messageId)
+        Message message = messageRepository.findByIdForUpdate(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Message not found"));
 
         if (!message.getSender().getId().equals(loggedInUserId)) {
             throw new IllegalArgumentException("You can only edit your own messages.");
         }
 
+        if (message.getRecalledAt() != null) {
+            throw new IllegalArgumentException("A recalled message cannot be edited.");
+        }
         // Media bodies are URLs and a share's body is server-written, so only
         // words can be edited — see MessageKind.
         if (!MessageKind.of(message.getType()).isEditable()) {
@@ -939,8 +924,8 @@ public class ChatService {
             throw new ContentUnderReviewException();
         }
 
+        // An edit must not reopen the recall window or reorder the conversation.
         message.setContent(contentSanitizer.mask(newContent));
-        message.setTimestamp(new Timestamp(System.currentTimeMillis()));
         message = messageRepository.save(message);
 
         MessageDto updatedMessageDto = new MessageDto(message);
@@ -964,24 +949,27 @@ public class ChatService {
     }
 
 
-    public MessageDto deleteMessage(Long messageId) {
-        Message message = messageRepository.findById(messageId)
-                .orElseThrow(() -> new IllegalArgumentException("Message not found"));
+    private void clearNoticeReferences(Message message) {
+        if (!(message.getConversation() instanceof GroupConversation group)) return;
+        if (groupConversationRepository.clearNoticeForMessage(group.getId(), message.getId()) > 0) {
+            ConversationService.broadcastNoticeAfterCommit(messagingTemplate, group.getId(), null);
+        }
+        messageRepository.redactNoticeCopies(group.getId(), message.getId(),
+                "[原消息已移除 / Original message removed]");
+    }
 
-        MessageDto deletedMessageDto = new MessageDto(message); // ✅ Capture details before deletion
-        messageRepository.delete(message); // ✅ Permanently delete message
-
-        return deletedMessageDto;
+    static boolean canModerateGroupMessage(User actor, Message message) {
+        return actor != null && actor.isAdmin() && actor.isActive() && !actor.isDeletedAccount()
+                && message.getConversation() instanceof GroupConversation;
     }
 
     /** The body a recalled message keeps, readable by builds that know nothing of recalls. */
     public static final String RECALLED_BODY = "[消息已撤回 / Message recalled]";
 
     /**
-     * Takes a message back for everyone, the way WeChat's 撤回 does: within the
-     * recall window (ChatProperties) the sender's message turns into a placeholder
-     * that says so. Admin removal of reported content is the other path,
-     * {@link #deleteMessageAndBroadcast}, which really deletes and has no window.
+     * Senders can recall their own messages within the configured window.
+     * App administrators can recall any group message at any time. A group's
+     * own admin list grants no additional message permissions.
      *
      * The row stays — replies that quote it keep their anchor, and the placeholder
      * line needs somewhere to hang — but everything that made it the message goes:
@@ -996,14 +984,20 @@ public class ChatService {
      * @throws IllegalStateException when the window has closed; nothing changes
      */
     @Transactional
-    public MessageDto recallMessageAndBroadcast(Long messageId) {
-        Message message = messageRepository.findById(messageId)
+    public MessageDto recallMessageAndBroadcast(Long messageId, Long actorId) {
+        Message message = messageRepository.findByIdForUpdate(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Message not found"));
+        boolean own = message.getSender().getId().equals(actorId);
+        User actor = own ? message.getSender() : userRepository.findById(actorId).orElse(null);
+        boolean moderator = canModerateGroupMessage(actor, message);
+        if (!own && !moderator) {
+            throw new AccessDeniedException("Cannot recall another user's message.");
+        }
         if (message.getRecalledAt() != null) {
             return new MessageDto(message); // already taken back; nothing to do twice
         }
-        Duration age = Duration.between(message.getTimestamp().toLocalDateTime(), LocalDateTime.now());
-        if (age.compareTo(chatProperties.getRecallWindow()) > 0) {
+        if (!moderator && Duration.between(message.getTimestamp().toLocalDateTime(), LocalDateTime.now())
+                .compareTo(chatProperties.getRecallWindow()) > 0) {
             throw new IllegalStateException("This message can no longer be recalled.");
         }
 
@@ -1014,6 +1008,7 @@ public class ChatService {
                 ? mediaContent.substring(0, metadataSeparator)
                 : mediaContent;
 
+        clearNoticeReferences(message);
         reactionService.removeAllFor(messageId);
         pollService.removeForMessage(messageId);
         // Both bulk deletes clear the persistence context (see PollService), so the
@@ -1021,7 +1016,9 @@ public class ChatService {
         message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Message not found"));
         message.setRecalledAt(new Timestamp(System.currentTimeMillis()));
+        message.setRecalledByAdmin(!own);
         message.setContent(RECALLED_BODY);
+        message.setAlbumId(null);
         message.setType(MessageKind.TEXT.type());
         message.setStickerId(null);
         message.setSharedEventId(null);
@@ -1046,13 +1043,23 @@ public class ChatService {
         return recalledDto;
     }
 
-    /** Removes a message outright — admin moderation of reported content; no window, no placeholder. */
+    /** Called after authorization by direct moderation or report resolution. */
     @Transactional
     public MessageDto deleteMessageAndBroadcast(Long messageId) {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Message not found"));
 
-        MessageDto deletedMessageDto = new MessageDto(message);
+        // A deletion needs routing information only. Never rebroadcast the removed body,
+        // quoted message, or attachment URL (especially for content under review).
+        MessageDto deletedMessageDto = new MessageDto();
+        deletedMessageDto.setMessageId(message.getId());
+        deletedMessageDto.setConversationId(message.getConversation().getId());
+        deletedMessageDto.setConversationType(message.getConversationType());
+        deletedMessageDto.setSenderId(message.getSender().getId());
+        if (message.getConversation() instanceof PrivateConversation chat) {
+            deletedMessageDto.setRecipientIds(chat.getParticipants().stream()
+                    .map(User::getId).filter(id -> !id.equals(deletedMessageDto.getSenderId())).toList());
+        }
         deletedMessageDto.setDeleted(true);
 
         boolean hasManagedMedia = MessageKind.of(message.getType()).hasMediaBody();
@@ -1062,6 +1069,7 @@ public class ChatService {
                 ? mediaContent.substring(0, metadataSeparator)
                 : mediaContent;
 
+        clearNoticeReferences(message);
         reactionService.removeAllFor(messageId);
         pollService.removeForMessage(messageId);
         messageRepository.delete(message);

@@ -92,4 +92,6 @@ export const kindOf = (messageOrType) => {
  * body is only the placeholder for builds that know nothing of recalls.
  */
 export const messagePreview = (message) =>
-  message?.recalled ? i18n.t("chatPreviewRecalled") : kindOf(message).preview(message);
+  message?.recalled
+    ? i18n.t(message.recalledByAdmin ? "adminRecalledMessage" : "chatPreviewRecalled")
+    : kindOf(message).preview(message);

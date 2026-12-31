@@ -146,7 +146,7 @@ class StickerMessageTest {
     @Test
     void aStickerCannotBeEdited() {
         Message stored = stored("basic.praying", "🙏");
-        when(messageRepository.findById(5L)).thenReturn(Optional.of(stored));
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(stored));
 
         assertThrows(IllegalArgumentException.class,
                 () -> chatService.editMessageAndBroadcast(5L, "something else", "group", 1L));

@@ -105,6 +105,7 @@ export default function MessageBubble({
   item,
   previous,
   currentUserId,
+  mayModerate,
   nextVoiceId,
   conversationType,
   conversationId,
@@ -194,6 +195,11 @@ export default function MessageBubble({
   const quoteTone = isCard || isNotice ? "plain" : isMe ? "sent" : "received";
 
   const longPress = onLongPress ? (event) => onLongPress(item, event) : undefined;
+  const menuEnabled = !isShadowHidden || mayModerate;
+  const openWebMenu = Platform.OS === "web" && mayModerate ? event => {
+    event.preventDefault();
+    longPress?.(event);
+  } : undefined;
 
   // --- swipe to reply ---------------------------------------------------------
   const swipeEnabled =
@@ -243,8 +249,9 @@ export default function MessageBubble({
       // Images handle their own long press inside <ChatImage>, but the
       // bubble has padding around the photo — catching it here too means a
       // press on the margin still opens the menu.
-      onLongPress={Platform.OS === "web" || isShadowHidden ? undefined : longPress}
-      onPress={Platform.OS === "web" && !isCard && !isShadowHidden ? longPress : undefined}
+      onLongPress={Platform.OS === "web" || !menuEnabled ? undefined : longPress}
+      onPress={Platform.OS === "web" && !isCard && menuEnabled ? longPress : undefined}
+      onContextMenu={openWebMenu}
       activeOpacity={0.7}
       style={[
         styles.message,
@@ -584,17 +591,22 @@ export default function MessageBubble({
     </View>
   );
 
-  // A recalled message is a line, not a bubble: who took it back, centred and
-  // unsigned like a date separator, with nothing on it to press or react to.
+  // An app admin can still remove the placeholder from the group.
   if (item.recalled) {
     return (
-      <View style={styles.recalledRow}>
+      <Pressable
+        style={styles.recalledRow}
+        disabled={!mayModerate}
+        onLongPress={mayModerate ? longPress : undefined}
+        onPress={Platform.OS === "web" && mayModerate ? longPress : undefined}
+        onContextMenu={openWebMenu}
+      >
         <Text style={styles.recalledText}>
-          {isMe
-            ? i18n.t("youRecalledMessage")
-            : i18n.t("someoneRecalledMessage", { name: senderName })}
+          {item.recalledByAdmin
+            ? i18n.t("adminRecalledMessage")
+            : isMe ? i18n.t("youRecalledMessage") : i18n.t("someoneRecalledMessage", { name: senderName })}
         </Text>
-      </View>
+      </Pressable>
     );
   }
 

@@ -140,15 +140,16 @@ class ContentMaskingTest {
         message.setConversationType("group");
         message.setType("text");
         message.setContent("original");
-        message.setTimestamp(new Timestamp(System.currentTimeMillis()));
+        message.setTimestamp(new Timestamp(1000));
         message.setDeliveryStatuses(List.of());
 
-        when(messageRepository.findById(5L)).thenReturn(Optional.of(message));
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(message));
         when(messageRepository.save(any(Message.class))).thenAnswer(inv -> inv.getArgument(0));
 
         TransactionSynchronizationManager.initSynchronization();
         try {
             MessageDto updated = chatService.editMessageAndBroadcast(5L, "what the fuck", "group", 1L);
+            assertEquals(new Timestamp(1000), message.getTimestamp());
             assertEquals("what the ***", updated.getContent());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();

@@ -37,6 +37,7 @@ import com.fyp.backend.model.User;
 class MessageRepositoryTest {
 
     @Autowired private MessageRepository messageRepository;
+    @Autowired private GroupConversationRepository groupConversationRepository;
     @Autowired private TestEntityManager em;
 
     private User me;
@@ -133,6 +134,34 @@ class MessageRepositoryTest {
 
     private void mute(User user, Conversation target, String type) {
         em.persist(new ConversationMute(user.getId(), target.getId(), type));
+    }
+
+    @Test
+    void removingPinnedContentRedactsOnlyTheGeneratedNoticeAndClearsTheMatchingPin() {
+        GroupConversation chat = group("Young adults", me, other);
+        Message original = message(chat, "group", other, "original");
+        Message notice = message(chat, "group", me, "📌 original");
+        notice.setType("notice");
+        notice.setReplyTo(original);
+        Message reply = message(chat, "group", me, "ordinary reply");
+        reply.setReplyTo(original);
+        chat.setPinnedMessageId(original.getId());
+        chat.setPinnedNoticeMessageId(notice.getId());
+        chat.setPinnedById(me.getId());
+        chat.setPinnedAt(now());
+        em.flush();
+        em.clear();
+
+        assertEquals(0, groupConversationRepository.clearNoticeForMessage(chat.getId(), reply.getId()));
+        assertEquals(1, groupConversationRepository.clearNoticeForMessage(chat.getId(), original.getId()));
+        assertEquals(1, messageRepository.redactNoticeCopies(chat.getId(), original.getId(), "[removed]"));
+        em.clear();
+
+        GroupConversation updated = em.find(GroupConversation.class, chat.getId());
+        org.junit.jupiter.api.Assertions.assertNull(updated.getPinnedMessageId());
+        org.junit.jupiter.api.Assertions.assertNull(updated.getPinnedNoticeMessageId());
+        assertEquals("[removed]", em.find(Message.class, notice.getId()).getContent());
+        assertEquals("ordinary reply", em.find(Message.class, reply.getId()).getContent());
     }
 
     @Test

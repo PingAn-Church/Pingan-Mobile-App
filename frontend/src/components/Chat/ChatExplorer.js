@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import i18n from "../../../i18n";
 import { chatRequest } from "../../service/chatExtras";
+import { subscribeMessageRemovals } from "../../service/ModerationEventService";
 import { getMessageDate, senderDisplayName } from "../../utils/chatMessageDisplay";
 import { messagePreview } from "../../utils/messageKinds";
 import { dayWindow } from "../../utils/chatDates";
@@ -26,6 +27,18 @@ export default function ChatExplorer({ conversationId, conversationType, languag
   const [error, setError] = useState("");
   const controller = useRef(null);
 
+  const removedIds = useRef(new Set());
+  const stillVisible = row => !removedIds.current.has(String(row.messageId))
+    && !(row.type === "notice" && removedIds.current.has(String(row.replyToMessageId)));
+  useEffect(() => {
+    removedIds.current.clear();
+    return subscribeMessageRemovals(conversationId, change => {
+      const id = String(change.messageId);
+      removedIds.current.add(id);
+      setResults(rows => rows.filter(stillVisible));
+    });
+  }, [conversationId]);
+
   async function search(before) {
     const dates = dayWindow(day.trim());
     if (!dates) {
@@ -41,7 +54,8 @@ export default function ChatExplorer({ conversationId, conversationType, languag
         conversationId, conversationType, kind, sender, q, before, ...dates,
       }, "get", undefined, signal);
       if (signal.aborted) return;
-      setResults(prev => before ? [...prev, ...page.messages] : page.messages);
+      const rows = page.messages.filter(stillVisible);
+      setResults(prev => before ? [...prev, ...rows] : rows);
       setMore(page.hasMore);
     } catch {
       if (!signal.aborted) setError("chatSearchRetry");

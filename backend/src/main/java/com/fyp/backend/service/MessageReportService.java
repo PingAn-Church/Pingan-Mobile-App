@@ -11,6 +11,7 @@ import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -298,6 +299,29 @@ public class MessageReportService {
 
             return predicates.isEmpty() ? cb.conjunction() : cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    /** Direct app moderation needs no report. Close any existing cases in the same transaction. */
+    @Transactional
+    public void deleteGroupMessage(Long conversationId, Long messageId, Long actorId) {
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new AccessDeniedException("Unknown administrator."));
+        Message message = messageRepository.findByIdForUpdate(messageId)
+                .orElseThrow(() -> new IllegalArgumentException("Message not found."));
+        if (!ChatService.canModerateGroupMessage(actor, message)) {
+            throw new AccessDeniedException("Only app admins may delete group messages.");
+        }
+        if (!conversationId.equals(message.getConversation().getId())) {
+            throw new IllegalArgumentException("Message not found in this group.");
+        }
+
+        chatService.deleteMessageAndBroadcast(messageId);
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+        for (MessageReport report : messageReportRepository.findByContentTypeAndContentIdInAndStatus(
+                MessageReport.TYPE_MESSAGE, List.of(messageId), MessageReport.STATUS_PENDING)) {
+            resolveRecord(report, MessageReport.ACTION_DELETE_MESSAGE, actor, now);
+            moderationEventPublisher.publishAfterCommit(eventFor(report, ModerationEvent.STATE_DELETED));
+        }
     }
 
     @Transactional

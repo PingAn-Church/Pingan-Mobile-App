@@ -50,6 +50,7 @@ public class MessageDto {
     // The body is then the placeholder text; a build that knows this flag draws
     // the "X recalled a message" line instead. Additive: older builds ignore it.
     private boolean recalled = false;
+    private boolean recalledByAdmin;
     private boolean reported = false;
     // The event an "event" message shares. Sent by the client to name the event
     // (the server checks it and writes the body itself); null on everything else.
@@ -104,6 +105,7 @@ public class MessageDto {
         this.senderDisplayNameZh = this.senderBot ? message.getSender().getDisplayNameZh() : null;
         this.reported = Boolean.TRUE.equals(message.getReported());
         this.recalled = message.getRecalledAt() != null;
+        this.recalledByAdmin = this.recalled && Boolean.TRUE.equals(message.getRecalledByAdmin());
         this.mentionedUserIds = message.getMentionedUserIds() == null
                 ? new ArrayList<>()
                 : new ArrayList<>(message.getMentionedUserIds());

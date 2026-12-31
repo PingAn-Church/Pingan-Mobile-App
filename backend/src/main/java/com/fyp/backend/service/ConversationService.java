@@ -149,10 +149,13 @@ public class ConversationService {
     public ConversationDto pinMessage(Long conversationId, Long messageId, Long currentUserId) {
         GroupConversation group = requireGroupAdmin(conversationId, currentUserId,
                 "Only group admins can pin a message.");
-        Message message = messageRepository.findById(messageId)
+        Message message = messageRepository.findByIdForUpdate(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Message not found"));
         if (message.getConversation() == null || !message.getConversation().getId().equals(conversationId)) {
             throw new IllegalArgumentException("That message is not in this group.");
+        }
+        if (message.getRecalledAt() != null) {
+            throw new IllegalArgumentException("A recalled message cannot be pinned.");
         }
         if (Boolean.TRUE.equals(message.getReported())) {
             throw new IllegalArgumentException("This message is under review.");
@@ -244,7 +247,7 @@ public class ConversationService {
             return;
         }
         Message pinned = messageRepository.findById(group.getPinnedMessageId()).orElse(null);
-        if (pinned == null) {
+        if (pinned == null || pinned.getRecalledAt() != null) {
             return;
         }
         User pinnedBy = group.getPinnedById() == null
@@ -265,6 +268,11 @@ public class ConversationService {
      * routes on eventType, the same way moderation events already travel there.
      */
     private void broadcastNotice(Long conversationId, com.fyp.backend.dto.GroupNoticeDto notice) {
+        broadcastNoticeAfterCommit(messagingTemplate, conversationId, notice);
+    }
+
+    static void broadcastNoticeAfterCommit(SimpMessagingTemplate messagingTemplate,
+                                           Long conversationId, com.fyp.backend.dto.GroupNoticeDto notice) {
         Map<String, Object> event = new java.util.LinkedHashMap<>();
         event.put("eventType", "GROUP_NOTICE");
         event.put("conversationId", conversationId);

@@ -1,6 +1,7 @@
 import axios from "axios";
 import { getAuthToken } from "./TokenService";
 import { apiUrl } from "./apiConfig";
+import { chatRequest } from "./chatExtras";
 
 
 // Fetch conversations of the logged-in user
@@ -128,36 +129,12 @@ export const sendMessageToDatabase = async (chatMessage, conversationType, retry
   }
 };
 
-export const deleteMessageFromDatabase = async (messageId) => {
-  const token = await getAuthToken();
-  if (!token) throw new Error("No token found.");
+// The original endpoint is a recall, even though older builds called it delete.
+export const recallMessage = messageId =>
+  chatRequest("deleteMessage", { messageId }, "delete");
 
-  try {
-    const response = await fetch(
-      apiUrl(`/chat/deleteMessage?messageId=${messageId}`),
-      {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-
-    if (!response.ok) {
-      // 409: the recall window has closed. The caller tells the reader which it was.
-      const error = new Error("Failed to recall message.");
-      error.status = response.status;
-      throw error;
-    }
-
-    return await response.json(); // the message as it now stands: recalled
-  } catch (error) {
-    console.error("Error deleting message:", error);
-    throw error;
-  }
-};
-
+export const deleteGroupMessage = (conversationId, messageId) =>
+  chatRequest(`groups/${conversationId}/messages/${messageId}`, undefined, "delete");
 
 export const editMessageInDatabase = async (messageId, newContent, conversationType) => {
   const token = await getAuthToken();

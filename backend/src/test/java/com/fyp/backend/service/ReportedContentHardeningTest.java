@@ -112,7 +112,7 @@ class ReportedContentHardeningTest {
 
     @Test
     void chatEditRejectsReportedMessage() {
-        when(messageRepository.findById(5L)).thenReturn(Optional.of(reportedMessage()));
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(reportedMessage()));
 
         assertThrows(ContentUnderReviewException.class,
                 () -> chatService.editMessageAndBroadcast(5L, "changed", "group", 1L));

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chatRequest } from "../../service/chatExtras";
+import { subscribeMessageRemovals } from "../../service/ModerationEventService";
 import { markConversationRead } from "../../service/ChatService";
 
 const empty = { first: null, mentions: [], count: 0 };
@@ -22,6 +23,12 @@ export default function useChatReading({ conversation, viewer, active, setConver
   latest.current = tail;
   const key = [viewer, conversationId, conversationType].join("-");
   const snapshot = entry?.key === key ? entry : null;
+
+  useEffect(() => subscribeMessageRemovals(conversationId, change => {
+    const id = String(change.messageId);
+    setVisited(prev => prev.includes(id) ? prev : [...prev, id]);
+    setEntry(prev => prev && ({ ...prev, mentions: prev.mentions.filter(item => String(item) !== id) }));
+  }), [conversationId]);
 
   useEffect(() => {
     setEntry(null);

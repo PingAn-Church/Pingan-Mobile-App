@@ -82,6 +82,7 @@ class GroupNoticeTest {
         when(userRepository.findById(2L)).thenReturn(Optional.of(bob));
 
         bobsMessage = stored(5L, bob, group, "Service moves to 10:00 this week");
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(bobsMessage));
         when(messageRepository.findById(5L)).thenReturn(Optional.of(bobsMessage));
 
         MessageDto announcement = new MessageDto();
@@ -133,9 +134,12 @@ class GroupNoticeTest {
     void aMessageFromAnotherGroupOrUnderReviewCannotBePinned() {
         GroupConversation elsewhere = new GroupConversation();
         elsewhere.setId(99L);
-        when(messageRepository.findById(7L)).thenReturn(Optional.of(stored(7L, bob, elsewhere, "private")));
+        when(messageRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(stored(7L, bob, elsewhere, "private")));
         assertThrows(IllegalArgumentException.class, () -> conversationService.pinMessage(42L, 7L, 1L));
 
+        bobsMessage.setRecalledAt(new java.sql.Timestamp(1));
+        assertThrows(IllegalArgumentException.class, () -> conversationService.pinMessage(42L, 5L, 1L));
+        bobsMessage.setRecalledAt(null);
         bobsMessage.setReported(true);
         assertThrows(IllegalArgumentException.class, () -> conversationService.pinMessage(42L, 5L, 1L));
         verify(chatService, never()).postGroupNotice(any(), any(), any());

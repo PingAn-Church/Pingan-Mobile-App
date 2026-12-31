@@ -38,6 +38,7 @@ public class ReplyPreviewDto {
     private boolean hidden;
     /** True when the original was recalled; the excerpt is then only its placeholder body. */
     private boolean recalled;
+    private boolean recalledByAdmin;
 
     /**
      * @param viewer who is reading, or null for a broadcast that reaches everyone
@@ -57,6 +58,7 @@ public class ReplyPreviewDto {
         dto.senderDisplayNameZh = dto.senderBot ? author.getDisplayNameZh() : null;
         dto.type = quoted.getType();
         dto.recalled = quoted.getRecalledAt() != null;
+        dto.recalledByAdmin = dto.recalled && Boolean.TRUE.equals(quoted.getRecalledByAdmin());
 
         boolean reported = Boolean.TRUE.equals(quoted.getReported());
         boolean mayRead = !reported

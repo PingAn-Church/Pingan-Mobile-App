@@ -59,7 +59,7 @@ import com.fyp.backend.util.JwtUtil;
  * loaded, every collaborator is mocked, and no DB/Redis/OSS/SMTP is touched.
  */
 @WebMvcTest(controllers = { UserController.class, OSSController.class, AppReleaseController.class,
-        ReportController.class, BlockController.class })
+        ReportController.class, BlockController.class, ChatController.class })
 @Import({ SpringSecurityConfig.class, JwtAuthenticationFilter.class })
 // Satisfy placeholders read while building the slice (e.g. server.address=${IP_ADDR}).
 @TestPropertySource(properties = { "IP_ADDR=127.0.0.1" })
@@ -77,6 +77,12 @@ class WebSecurityRulesTest {
     @MockBean private UserAccountDeletionService userAccountDeletionService;
     @MockBean private AdminAlertService adminAlertService;
     @MockBean private MessageReportService messageReportService;
+    @MockBean private com.fyp.backend.service.ChatService chatService;
+    @MockBean private com.fyp.backend.service.ConversationMuteService conversationMuteService;
+    @MockBean private com.fyp.backend.service.ConversationPinService conversationPinService;
+    @MockBean private com.fyp.backend.service.AppGroupChatService appGroupChatService;
+    @MockBean private com.fyp.backend.service.MessageReactionService messageReactionService;
+    @MockBean private com.fyp.backend.service.PollService pollService;
     @MockBean private UserBlockService userBlockService;
     @MockBean private ConversationService conversationService;
     @MockBean private MediaReferenceService mediaReferenceService;
@@ -431,6 +437,33 @@ class WebSecurityRulesTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"action\": \"NO_PROBLEM\"}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = "VERIFIED")
+    void directGroupDeletionRequiresAppAdmin() throws Exception {
+        mockMvc.perform(delete("/chat/groups/42/messages/8").header("Authorization", "Bearer t"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(messageReportService);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void directGroupDeletionUsesAuthenticatedActorAndReturnsNoContent() throws Exception {
+        when(userService.getUserIdFromToken("Bearer t")).thenReturn(7L);
+        mockMvc.perform(delete("/chat/groups/42/messages/8").header("Authorization", "Bearer t"))
+                .andExpect(status().isNoContent());
+        org.mockito.Mockito.verify(messageReportService).deleteGroupMessage(42L, 8L, 7L);
+    }
+
+    @Test
+    @WithMockUser(roles = "VERIFIED")
+    void legacyDeleteEndpointStillRecallsAndReturnsConflictWhenExpired() throws Exception {
+        when(userService.getUserIdFromToken("Bearer t")).thenReturn(7L);
+        when(chatService.recallMessageAndBroadcast(8L, 7L)).thenThrow(IllegalStateException.class);
+        mockMvc.perform(delete("/chat/deleteMessage?messageId=8").header("Authorization", "Bearer t"))
+                .andExpect(status().isConflict());
+        verifyNoInteractions(messageReportService);
     }
 
     // ---- user blocking: everything requires authentication -----------------

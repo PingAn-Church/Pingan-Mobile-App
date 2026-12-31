@@ -5,7 +5,6 @@ import com.fyp.backend.dto.CreatePollRequest;
 import com.fyp.backend.dto.MessageDto;
 import com.fyp.backend.dto.UserSummaryDto;
 import com.fyp.backend.model.GroupConversation;
-import com.fyp.backend.model.Message;
 import com.fyp.backend.model.MessageKind;
 import com.fyp.backend.service.AppGroupChatService;
 import com.fyp.backend.service.ChatService;
@@ -13,6 +12,7 @@ import com.fyp.backend.service.ConversationMuteService;
 import com.fyp.backend.service.ConversationPinService;
 import com.fyp.backend.service.ConversationService;
 import com.fyp.backend.service.MessageReactionService;
+import com.fyp.backend.service.MessageReportService;
 import com.fyp.backend.service.PollService;
 import com.fyp.backend.service.UserService;
 import com.fyp.backend.util.JwtUtil;
@@ -45,6 +45,7 @@ public class ChatController {
     private final AppGroupChatService appGroupChatService;
     private final MessageReactionService messageReactionService;
     private final PollService pollService;
+    private final MessageReportService messageReportService;
 
     @Autowired
     public ChatController(ConversationService conversationService, ChatService chatService, JwtUtil jwtUtil,
@@ -52,7 +53,7 @@ public class ChatController {
                           ConversationPinService conversationPinService,
                           AppGroupChatService appGroupChatService,
                           MessageReactionService messageReactionService,
-                          PollService pollService) {
+                          PollService pollService, MessageReportService messageReportService) {
         this.conversationService = conversationService;
         this.chatService = chatService;
         this.userService = userService;
@@ -62,6 +63,7 @@ public class ChatController {
         this.appGroupChatService = appGroupChatService;
         this.messageReactionService = messageReactionService;
         this.pollService = pollService;
+        this.messageReportService = messageReportService;
     }
 
     // Fetch user's conversations
@@ -585,15 +587,30 @@ public class ChatController {
         }
     }
 
+    @DeleteMapping("/groups/{conversationId}/messages/{messageId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteGroupMessage(@PathVariable Long conversationId,
+                                                   @PathVariable Long messageId,
+                                                   HttpServletRequest request) {
+        Long actorId = userService.getUserIdFromToken(request.getHeader("Authorization"));
+        if (actorId == null) {
+            return ResponseEntity.status(403).build();
+        }
+        try {
+            messageReportService.deleteGroupMessage(conversationId, messageId, actorId);
+            return ResponseEntity.noContent().build();
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(403).build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
     @DeleteMapping("/deleteMessage")
+    @PreAuthorize("hasAnyRole('VERIFIED', 'ADMIN')")
     public ResponseEntity<MessageDto> deleteMessage(@RequestParam Long messageId, HttpServletRequest request) {
         Long loggedInUserId = userService.getUserIdFromToken(request.getHeader("Authorization"));
         if (loggedInUserId == null) {
-            return ResponseEntity.status(403).body(null);
-        }
-
-        Message message = chatService.getMessageById(messageId);
-        if (!message.getSender().getId().equals(loggedInUserId)) {
             return ResponseEntity.status(403).body(null);
         }
 
@@ -601,7 +618,11 @@ public class ChatController {
         // Still answered at /deleteMessage: builds that call it to "delete" drop the
         // message locally and ignore the body, so they keep working unchanged.
         try {
-            return ResponseEntity.ok(chatService.recallMessageAndBroadcast(messageId));
+            return ResponseEntity.ok(chatService.recallMessageAndBroadcast(messageId, loggedInUserId));
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(403).build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
         } catch (IllegalStateException e) {
             // The recall window has closed; nothing changed.
             return ResponseEntity.status(409).body(null);

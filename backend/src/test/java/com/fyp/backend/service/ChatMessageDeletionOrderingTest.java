@@ -94,7 +94,15 @@ class ChatMessageDeletionOrderingTest {
         message.setTimestamp(new Timestamp(System.currentTimeMillis()));
         when(messageRepository.findById(9L)).thenReturn(Optional.of(message));
 
-        chatService.deleteMessageAndBroadcast(9L);
+        var deletion = chatService.deleteMessageAndBroadcast(9L);
+        org.junit.jupiter.api.Assertions.assertTrue(deletion.isDeleted());
+        assertEquals(9L, deletion.getMessageId());
+        assertEquals(42L, deletion.getConversationId());
+        org.junit.jupiter.api.Assertions.assertNull(deletion.getContent());
+        org.mockito.Mockito.verify(messageRepository).delete(message);
+        org.mockito.Mockito.verify(messageRepository).redactNoticeCopies(
+                org.mockito.ArgumentMatchers.eq(42L), org.mockito.ArgumentMatchers.eq(9L),
+                org.mockito.ArgumentMatchers.anyString());
 
         List<TransactionSynchronization> synchronizations =
                 TransactionSynchronizationManager.getSynchronizations();

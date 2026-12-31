@@ -256,7 +256,7 @@ const ChatHomePage = () => {
     // the same rules as the bubbles in ChatPage — formatName orders them for
     // the reader's language, and the assistant is called by its Chinese name
     // to Chinese readers.
-    if (conversation.conversationType === "group") {
+    if (conversation.conversationType === "group" && !lastMessage.recalledByAdmin) {
       if (String(lastMessage.senderId) === String(user.id)) {
         lastMessage.senderFullName = i18n.t("chatPreviewYou");
       } else if (lastMessage.senderBot) {

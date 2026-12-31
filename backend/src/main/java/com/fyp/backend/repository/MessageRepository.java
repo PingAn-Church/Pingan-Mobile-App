@@ -39,6 +39,14 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
 
     List<Message> findByConversationIdAndIdGreaterThanOrderByIdAsc(Long conversationId, Long after, Pageable pageable);
 
+    // Pinning materializes an excerpt as a separate notice. It must no longer
+    // contain searchable original text when its source disappears.
+    @Modifying
+    @Query("update Message m set m.content = :replacement where m.conversation.id = :chat "
+            + "and m.type = 'notice' and m.replyTo.id = :source")
+    int redactNoticeCopies(@Param("chat") Long chat, @Param("source") Long source,
+                           @Param("replacement") String replacement);
+
     boolean existsByContentContaining(String fragment);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Message m WHERE m.id = :id")
