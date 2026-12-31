@@ -12,6 +12,7 @@ import com.fyp.backend.service.ConversationMuteService;
 import com.fyp.backend.service.ConversationPinService;
 import com.fyp.backend.service.ConversationService;
 import com.fyp.backend.service.MessageReactionService;
+import com.fyp.backend.service.MessageReportService;
 import com.fyp.backend.service.PollService;
 import com.fyp.backend.service.UserService;
 import com.fyp.backend.util.JwtUtil;
@@ -44,6 +45,7 @@ public class ChatController {
     private final AppGroupChatService appGroupChatService;
     private final MessageReactionService messageReactionService;
     private final PollService pollService;
+    private final MessageReportService messageReportService;
 
     @Autowired
     public ChatController(ConversationService conversationService, ChatService chatService, JwtUtil jwtUtil,
@@ -51,7 +53,7 @@ public class ChatController {
                           ConversationPinService conversationPinService,
                           AppGroupChatService appGroupChatService,
                           MessageReactionService messageReactionService,
-                          PollService pollService) {
+                          PollService pollService, MessageReportService messageReportService) {
         this.conversationService = conversationService;
         this.chatService = chatService;
         this.userService = userService;
@@ -61,6 +63,7 @@ public class ChatController {
         this.appGroupChatService = appGroupChatService;
         this.messageReactionService = messageReactionService;
         this.pollService = pollService;
+        this.messageReportService = messageReportService;
     }
 
     // Fetch user's conversations
@@ -581,6 +584,25 @@ public class ChatController {
             return ResponseEntity.ok(updatedConversation);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(null);
+        }
+    }
+
+    @DeleteMapping("/groups/{conversationId}/messages/{messageId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteGroupMessage(@PathVariable Long conversationId,
+                                                   @PathVariable Long messageId,
+                                                   HttpServletRequest request) {
+        Long actorId = userService.getUserIdFromToken(request.getHeader("Authorization"));
+        if (actorId == null) {
+            return ResponseEntity.status(403).build();
+        }
+        try {
+            messageReportService.deleteGroupMessage(conversationId, messageId, actorId);
+            return ResponseEntity.noContent().build();
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(403).build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
         }
     }
 

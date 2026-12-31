@@ -448,6 +448,61 @@ class MessageReportServiceTest {
     }
 
     @Test
+    void directDeletionNeedsNeitherReportNorMembershipAndCanRemoveAnOldPlaceholder() {
+        User admin = user(3, "App", "Admin");
+        admin.setAdmin(true);
+        when(userRepository.findById(3L)).thenReturn(Optional.of(admin));
+        Message old = message(5L, user(1, "Other", "Member"));
+        old.setTimestamp(new Timestamp(0));
+        old.setRecalledAt(new Timestamp(1));
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(old));
+
+        service.deleteGroupMessage(42L, 5L, 3L);
+
+        verify(chatService).deleteMessageAndBroadcast(5L);
+        verify(messageReportRepository, never()).save(any());
+    }
+
+    @Test
+    void directDeletionResolvesAPendingReportAsTheActingAdmin() {
+        User admin = user(3, "App", "Admin");
+        admin.setAdmin(true);
+        when(userRepository.findById(3L)).thenReturn(Optional.of(admin));
+        Message old = message(5L, admin);
+        old.setReported(true);
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(old));
+        MessageReport pending = pendingReport(9L);
+        when(messageReportRepository.findByContentTypeAndContentIdInAndStatus(
+                MessageReport.TYPE_MESSAGE, List.of(5L), MessageReport.STATUS_PENDING)).thenReturn(List.of(pending));
+
+        service.deleteGroupMessage(42L, 5L, 3L);
+
+        verify(chatService).deleteMessageAndBroadcast(5L);
+        verify(messageReportRepository).save(pending);
+        assertEquals(MessageReport.STATUS_RESOLVED, pending.getStatus());
+        assertEquals(MessageReport.ACTION_DELETE_MESSAGE, pending.getResolution());
+        assertEquals(3L, pending.getResolvedById());
+    }
+
+    @Test
+    void directDeletionRejectsGroupOnlyAdminsMismatchedGroupsAndPrivateChats() {
+        User actor = user(3, "Group", "Admin");
+        when(userRepository.findById(3L)).thenReturn(Optional.of(actor));
+        Message target = message(5L, actor);
+        ((GroupConversation) target.getConversation()).setAdmins(List.of(actor));
+        when(messageRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(target));
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.deleteGroupMessage(42L, 5L, 3L));
+        actor.setAdmin(true);
+        assertThrows(IllegalArgumentException.class, () -> service.deleteGroupMessage(100L, 5L, 3L));
+        target.setConversation(new com.fyp.backend.model.PrivateConversation());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.deleteGroupMessage(42L, 5L, 3L));
+        verify(chatService, never()).deleteMessageAndBroadcast(any());
+    }
+
+    @Test
     void resolveDeleteMessageDeletesWhenStillPresent() {
         when(messageReportRepository.findById(9L)).thenReturn(Optional.of(pendingReport(9L)));
         when(messageRepository.existsById(5L)).thenReturn(true);

@@ -1033,13 +1033,23 @@ public class ChatService {
         return recalledDto;
     }
 
-    /** Removes a message outright — admin moderation of reported content; no window, no placeholder. */
+    /** Called after authorization by direct moderation or report resolution. */
     @Transactional
     public MessageDto deleteMessageAndBroadcast(Long messageId) {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new IllegalArgumentException("Message not found"));
 
-        MessageDto deletedMessageDto = new MessageDto(message);
+        // A deletion needs routing information only. Never rebroadcast the removed body,
+        // quoted message, or attachment URL (especially for content under review).
+        MessageDto deletedMessageDto = new MessageDto();
+        deletedMessageDto.setMessageId(message.getId());
+        deletedMessageDto.setConversationId(message.getConversation().getId());
+        deletedMessageDto.setConversationType(message.getConversationType());
+        deletedMessageDto.setSenderId(message.getSender().getId());
+        if (message.getConversation() instanceof PrivateConversation chat) {
+            deletedMessageDto.setRecipientIds(chat.getParticipants().stream()
+                    .map(User::getId).filter(id -> !id.equals(deletedMessageDto.getSenderId())).toList());
+        }
         deletedMessageDto.setDeleted(true);
 
         boolean hasManagedMedia = MessageKind.of(message.getType()).hasMediaBody();
