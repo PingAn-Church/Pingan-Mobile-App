@@ -16,6 +16,8 @@ import { UserContext } from "./UserContext";
 import { mergeReactions } from "../utils/reactions";
 import { mergePoll } from "../utils/polls";
 import { mergeConversationList } from "../utils/chatHistory";
+import { applyMessageRemoval } from "../utils/chatModeration";
+import { emitModerationEvent } from "../service/ModerationEventService";
 
 export const ChatContext = createContext();
 
@@ -227,16 +229,29 @@ export const ChatProvider = ({ children }) => {
     }
   };
 
+  // Used for both the REST acknowledgement and the socket echo. Applying either
+  // twice is harmless, including when the last message in a group disappears.
+  const handleMessageRemoval = useCallback((message) => {
+    if (message?.messageId == null || (!message.deleted && !message.recalled)) return;
+    setConversations(prev => prev.map(chat => applyMessageRemoval(chat, message)));
+    emitModerationEvent({
+      contentType: "MESSAGE",
+      conversationId: message.conversationId,
+      contentId: message.messageId,
+      state: message.deleted ? "DELETED" : "RECALLED",
+      message,
+    });
+  }, []);
+
   const handleWebSocketMessage = (message) => {
+    if (message.deleted || message.recalled) return handleMessageRemoval(message);
     setConversations((prev) => {
       let updated = prev.map((conv) => {
         if (String(conv.conversationId) !== String(message.conversationId)) return conv;
 
         let chatHistory = [...(conv.chatHistory || [])];
 
-        if (message.deleted) {
-          chatHistory = chatHistory.filter((msg) => msg.messageId !== message.messageId);
-        } else if (message.edited) {
+        if (message.edited) {
           chatHistory = chatHistory.map((msg) =>
             msg.messageId === message.messageId ? { ...msg, content: message.content } : msg
           );
@@ -245,7 +260,7 @@ export const ChatProvider = ({ children }) => {
         const exists = chatHistory.findIndex((msg) => msg.messageId === message.messageId);
         const optimisticIndex = chatHistory.findIndex((msg) => isOptimisticMatch(msg, message));
 
-        if (exists === -1 && optimisticIndex !== -1 && !message.deleted) {
+        if (exists === -1 && optimisticIndex !== -1) {
           chatHistory[optimisticIndex] = {
             ...chatHistory[optimisticIndex],
             ...message,
@@ -253,9 +268,9 @@ export const ChatProvider = ({ children }) => {
             failed: false,
             deliveryStatus: message.deliveryStatus || chatHistory[optimisticIndex].deliveryStatus || {},
           };
-        } else if (exists === -1 && !message.deleted) {
+        } else if (exists === -1) {
           chatHistory.push({ ...message, deliveryStatus: message.deliveryStatus || {} });
-        } else if (!message.deleted) {
+        } else {
           // A re-broadcast of a message already here (an edit, or new reaction
           // tallies): take the server's fields, but a broadcast cannot know which
           // reactions are this device's own, so that part is kept from before.
@@ -273,11 +288,8 @@ export const ChatProvider = ({ children }) => {
 
         // A genuinely new message from someone else bumps the unread badge live;
         // it resets to 0 when the conversation is viewed (see ChatPage read effect).
-        // A recall of a message that was never loaded here looks new too; it is not.
         const isNewIncoming =
           String(message.senderId) !== String(user?.id) &&
-          !message.deleted &&
-          !message.recalled &&
           exists === -1 &&
           optimisticIndex === -1;
 
@@ -292,8 +304,7 @@ export const ChatProvider = ({ children }) => {
         // messages use the shared topic and REST read watermark instead.
         if (
           conv.conversationType === "private" &&
-          String(message.senderId) !== String(user?.id) &&
-          !message.deleted
+          String(message.senderId) !== String(user?.id)
         ) {
           sendDeliveryStatusUpdate({
             messageId: message.messageId,
@@ -306,14 +317,9 @@ export const ChatProvider = ({ children }) => {
 
         // Keep the list row's preview current. The incoming payload has the same
         // field shape as the server's lastMessage, so it can stand in directly:
-        // replace on a newer (or same, i.e. edited) message; on a delete of the
-        // current preview, fall back to the loaded tail.
+        // replace on a newer or edited message.
         let lastMessage = conv.lastMessage;
-        if (message.deleted) {
-          if (lastMessage?.messageId === message.messageId) {
-            lastMessage = chatHistory.length ? chatHistory[chatHistory.length - 1] : null;
-          }
-        } else if (!lastMessage || Number(message.messageId) >= Number(lastMessage.messageId)) {
+        if (!lastMessage || Number(message.messageId) >= Number(lastMessage.messageId)) {
           lastMessage = message;
         }
 
@@ -339,29 +345,19 @@ export const ChatProvider = ({ children }) => {
           return conversation;
         }
 
-        let chatHistory = [...(conversation.chatHistory || [])];
         if (event.state === "DELETED") {
-          chatHistory = chatHistory.filter(
-            (message) => String(message.messageId) !== String(event.contentId)
-          );
-        } else {
-          chatHistory = chatHistory.map((message) => {
-            if (String(message.messageId) !== String(event.contentId)) return message;
-            if (event.state === "PENDING") {
-              const canKeepContent =
-                String(message.senderId) === String(user?.id) || user?.admin;
-              return {
-                ...message,
-                reported: true,
-                content: canKeepContent ? message.content : null,
-              };
-            }
-            if (event.state === "RESTORED") {
-              return { ...message, reported: false };
-            }
-            return message;
+          return applyMessageRemoval(conversation, {
+            conversationId: event.conversationId, messageId: event.contentId, deleted: true,
           });
         }
+        const chatHistory = (conversation.chatHistory || []).map((message) => {
+          if (String(message.messageId) !== String(event.contentId)) return message;
+          if (event.state === "PENDING") {
+            const canKeepContent = String(message.senderId) === String(user?.id) || user?.admin;
+            return { ...message, reported: true, content: canKeepContent ? message.content : null };
+          }
+          return event.state === "RESTORED" ? { ...message, reported: false } : message;
+        });
 
         return { ...conversation, chatHistory };
       })
@@ -652,6 +648,7 @@ export const ChatProvider = ({ children }) => {
         markMessagesAsDelivered,
         loadOlderMessages,
         handleWebSocketMessage,
+        handleMessageRemoval,
         handleUserStatusUpdate,
         handleDeliveryStatusUpdate,
         handleChatUpdate,

@@ -100,6 +100,8 @@ import { useMemberLabels } from "../../components/Chat/MemberLabels";
 import ScheduledMessages from "../../components/Chat/ScheduledMessages";
 import ChatExplorer from "../../components/Chat/ChatExplorer";
 import { chatRequest } from "../../service/chatExtras";
+import { subscribeMessageRemovals } from "../../service/ModerationEventService";
+import { applyRemovalToRows } from "../../utils/chatModeration";
 import { albumRows, containsMessage, readablePhoto } from "../../utils/chatAlbums";
 import PhotoReview from "../../components/Chat/PhotoReview";
 import ImageViewer from "../../components/ImageViewer";
@@ -1697,6 +1699,17 @@ export default function ChatPage({ route }) {
         showAlert(i18n.t("error"), i18n.t("eventActionFailed"));
     }
   };
+
+  useEffect(() => subscribeMessageRemovals(conversationId, change => {
+    const same = row => String(row?.messageId) === String(change.messageId);
+    setWindowRows(rows => rows && applyRemovalToRows(rows, change));
+    clearMessageTranslation(change.messageId);
+    setContextMenu(prev => same(prev.message) ? { ...prev, visible: false, message: null } : prev);
+    setImageViewer(prev => same(prev.message) ? { visible: false, message: null, uri: null } : prev);
+    setReplyingTo(prev => same(prev) ? null : prev);
+    if (same(draftRef.current?.quote)) draftRef.current = { ...draftRef.current, quote: null };
+    if (same(editingMessage)) restoreDraft(draftRef.current);
+  }), [conversationId, editingMessage]);
 
   const handleDeleteMessage = async (message) => {
     if (!message?.messageId) return;
