@@ -23,6 +23,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
+import useChatCamera from "../../components/Chat/useChatCamera";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { Ionicons } from "@expo/vector-icons";
@@ -609,6 +610,12 @@ export default function ChatPage({ route }) {
   const [blockStatus, setBlockStatus] = useState(null);
   const messagingBlocked =
     conversationType === "private" && blockStatus?.canMessage === false;
+  const takePhoto = useChatCamera({
+    conversationId,
+    userId: currentUser?.id,
+    enabled: !!conversationType && !messagingBlocked,
+    onPhoto: (photo) => setPhotoSelection([photo]),
+  });
 
   const refreshBlockStatus = useCallback(() => {
     if (conversationType !== "private" || privateChatParticipantId === null) {
@@ -2110,21 +2117,6 @@ export default function ChatPage({ route }) {
     if (photos?.length) setPhotoSelection(photos);
   };
 
-  const takeAndSendPhoto = async () => {
-    if (messagingBlocked) return;
-    if (!currentUser?.id || !conversationId || !conversationType) return;
-
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission?.granted) {
-      showAlert(i18n.t("error"), i18n.t("needCameraAccess"));
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
-    if (result.canceled) return;
-
-    if (result.assets?.[0]?.uri) setPhotoSelection([result.assets[0]]);
-  };
-
   /**
    * Sends one photo: an optimistic bubble showing the local file, the upload,
    * then the message naming the uploaded object. `uploadedUrl` skips the upload
@@ -2308,7 +2300,7 @@ export default function ChatPage({ route }) {
 
   const takePhotoFromSheet = () => {
     setActionSheetVisible(false);
-    setTimeout(takeAndSendPhoto, 250);
+    takePhoto();
   };
 
   /**
